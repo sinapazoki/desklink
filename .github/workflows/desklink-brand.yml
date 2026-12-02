@@ -1,0 +1,101 @@
+# DeskLink — step 1: take an official RustDesk release, apply branding/brand.env,
+# push the result to the "desklink" branch, then start the build (desklink-release.yml there).
+#
+# Needs one repository secret: DESKLINK_PAT (a token with Contents, Workflows and Actions = write
+# on this repository). The default token can't push workflow files or start other workflows.
+name: DeskLink - brand and build
+
+on:
+  workflow_dispatch:
+    inputs:
+      rustdesk_version:
+        description: "RustDesk release tag to build on (e.g. 1.5.3)"
+        required: true
+        default: "1.5.3"
+      start_build:
+        description: "Start the build after branding"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desklink-brand
+  cancel-in-progress: false
+
+jobs:
+  brand:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.rustdesk_version }}
+    steps:
+      - name: Check the DESKLINK_PAT secret
+        env:
+          PAT: ${{ secrets.DESKLINK_PAT }}
+        run: |
+          if [ -z "$PAT" ]; then
+            echo "::error::Repository secret DESKLINK_PAT is missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.DESKLINK_PAT }}
+
+      - name: Validate brand.env
+        run: python3 -c "import sys; sys.path.insert(0,'branding/tools'); from brandenv import load_brand; b=load_brand(); print('ok:', b['APP_NAME'], b['SERVER_HOST'])"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q librsvg2-bin
+          python3 -m pip install --quiet pillow
+
+      - name: Fetch the Vazirmatn font if it isn't in the repo
+        run: |
+          set -euo pipefail
+          if [ ! -f branding/assets/fonts/Vazirmatn-Regular.ttf ]; then
+            mkdir -p branding/assets/fonts /tmp/vz
+            (cd /tmp/vz && npm pack --silent vazirmatn@33.0.3 >/dev/null && tar xzf vazirmatn-*.tgz)
+            cp /tmp/vz/package/fonts/ttf/Vazirmatn-Regular.ttf /tmp/vz/package/fonts/ttf/Vazirmatn-Medium.ttf \
+               /tmp/vz/package/fonts/ttf/Vazirmatn-Bold.ttf /tmp/vz/package/OFL.txt branding/assets/fonts/
+          fi
+          ls branding/assets/fonts
+
+      - name: Build icons
+        run: python3 branding/tools/make_icons.py
+
+      - name: Check out RustDesk ${{ env.TAG }} as branch "desklink"
+        run: |
+          set -euo pipefail
+          cp -r branding /tmp/branding
+          git fetch --no-tags https://github.com/rustdesk/rustdesk.git "refs/tags/$TAG:refs/tags/upstream-$TAG"
+          git checkout -f -B desklink "upstream-$TAG"
+          rm -rf branding
+          cp -r /tmp/branding branding
+          cp branding/ci/desklink-release.yml .github/workflows/desklink-release.yml
+
+      - name: Apply branding
+        run: python3 branding/tools/apply_brand.py
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name  "desklink-bot"
+          git config user.email "desklink-bot@users.noreply.github.com"
+          git add -A
+          # these PNGs are git-ignored upstream but the build needs them
+          git add -f flutter/assets/icon.png flutter/assets/logo_light.png flutter/assets/logo_dark.png
+          git commit -q -m "DeskLink branding on RustDesk $TAG"
+          git push -f origin desklink
+
+      - name: Start the build
+        if: ${{ inputs.start_build }}
+        env:
+          GH_TOKEN: ${{ secrets.DESKLINK_PAT }}
+        run: |
+          gh workflow run desklink-release.yml --ref desklink --repo "$GITHUB_REPOSITORY"
+          echo "Build started: open Actions > 'DeskLink - release' (takes about 1-2 hours)." >> "$GITHUB_STEP_SUMMARY"
