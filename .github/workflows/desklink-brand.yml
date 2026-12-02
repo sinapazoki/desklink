@@ -54,17 +54,6 @@ jobs:
           sudo apt-get install -y -q librsvg2-bin
           python3 -m pip install --quiet pillow
 
-      - name: Fetch the Vazirmatn font if it isn't in the repo
-        run: |
-          set -euo pipefail
-          if [ ! -f branding/assets/fonts/Vazirmatn-Regular.ttf ]; then
-            mkdir -p branding/assets/fonts /tmp/vz
-            (cd /tmp/vz && npm pack --silent vazirmatn@33.0.3 >/dev/null && tar xzf vazirmatn-*.tgz)
-            cp /tmp/vz/package/fonts/ttf/Vazirmatn-Regular.ttf /tmp/vz/package/fonts/ttf/Vazirmatn-Medium.ttf \
-               /tmp/vz/package/fonts/ttf/Vazirmatn-Bold.ttf /tmp/vz/package/OFL.txt branding/assets/fonts/
-          fi
-          ls branding/assets/fonts
-
       - name: Build icons
         run: python3 branding/tools/make_icons.py
 
