@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#075E6E"/>
+      <stop offset="0.55" stop-color="#0B8F8C"/>
+      <stop offset="1" stop-color="#22C3B0"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E3F6F4"/>
+    </linearGradient>
+  </defs>
+  <!-- badge -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <!-- signal arcs: the "link" in DeskLink -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" opacity="0.9">
+    <path d="M330 92 a96 96 0 0 1 90 90" stroke-width="22"/>
+    <path d="M330 136 a52 52 0 0 1 46 46" stroke-width="22" opacity="0.75"/>
+  </g>
+  <!-- monitor -->
+  <rect x="92" y="168" width="268" height="184" rx="26" fill="url(#screen)"/>
+  <rect x="116" y="192" width="220" height="136" rx="12" fill="#0B8F8C" opacity="0.16"/>
+  <rect x="196" y="352" width="60" height="34" fill="#FFFFFF"/>
+  <rect x="160" y="382" width="132" height="22" rx="11" fill="#FFFFFF"/>
+  <!-- cursor reaching into the screen -->
+  <path d="M232 214 L232 330 L262 302 L284 350 L308 339 L286 292 L328 290 Z"
+        fill="#0A3D47" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+</svg>
