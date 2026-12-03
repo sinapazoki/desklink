@@ -11,7 +11,7 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   screens:
@@ -34,7 +34,9 @@ jobs:
       - name: Capture
         run: |
           set -x
-          BIN=$(ls /usr/bin | grep -i '^desklink$' | head -1); BIN=${BIN:-desklink}
+          BIN=""
+          for b in desklink DeskLink rustdesk; do command -v "$b" >/dev/null && { BIN=$b; break; }; done
+          echo "binary: $BIN"; [ -n "$BIN" ]
           mkdir -p shots
           seed() {
             local lang=$1 theme=$2
@@ -76,7 +78,12 @@ jobs:
           ls -la shots
           tail -n 30 /tmp/app-*.log || true
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desklink-screens
-          path: shots/
+      - name: Upload (release "desklink-screens", file shots.zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd shots && zip -q ../shots.zip *.png)
+          gh release view desklink-screens -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create desklink-screens -R "${{ github.repository }}" --prerelease \
+              --title "DeskLink screenshots (design review)" --notes "Automatic screenshots; not a download."
+          gh release upload desklink-screens shots.zip -R "${{ github.repository }}" --clobber
