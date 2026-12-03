@@ -9,6 +9,7 @@ producing a broken build. Running it twice is safe (each edit is skipped once ap
 """
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -66,20 +67,19 @@ def argb(hex_rgb: str, alpha: str = "FF") -> str:
 
 def brand_json(b: dict) -> dict:
     host = b["SERVER_HOST"]
+    # Server fields are defaults, not locks: users may point the app at their own
+    # ID/relay server (Settings > Network). Updates still come from API_URL (baked in).
     override = {
-        # lock every client to our own server
+        # never offer upstream RustDesk downloads as "updates"
+        "enable-check-update": "N",
+        "allow-auto-update": "N",
+    }
+    default = {
         "custom-rendezvous-server": host,
         "relay-server": host,
         "key": b["SERVER_KEY"],
         "api-server": b["API_URL"],
         "allow-websocket": b["USE_WEBSOCKET"],
-        # never offer upstream RustDesk downloads as "updates"
-        "enable-check-update": "N",
-        "allow-auto-update": "N",
-        # server fields are fixed, so don't show an editable form
-        "hide-server-settings": "Y",
-    }
-    default = {
         "lang": b["DEFAULT_LANG"],
         "theme": b["DEFAULT_THEME"],
     }
@@ -96,7 +96,7 @@ pub fn apply_brand_config() {{
         apply_custom_client_json(BRAND);
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(BRAND) {{
             if let Some(host) = v
-                .pointer("/override-settings/custom-rendezvous-server")
+                .pointer("/default-settings/custom-rendezvous-server")
                 .and_then(|x| x.as_str())
             {{
                 if !host.is_empty() {{
@@ -272,14 +272,16 @@ def build_id() -> int:
     return int(s)
 
 
-def patch_desklink_update(p: Patcher):
+def patch_desklink_update(p: Patcher, b: dict):
     # Self-hosted in-app updates: a child module of upstream's updater (so it can reuse the
     # verified download and the Windows "--update" install), plus two keys on the existing
     # generic FFI calls, so no new bridge functions are needed.
     src = (BRAND_DIR / "rust" / "desklink_update.rs").read_text(encoding="utf-8")
     dst = p.root / "src" / "updater" / "desklink_update.rs"
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(src.replace("__DESKLINK_BUILD__", str(build_id())), encoding="utf-8")
+    api = b["API_URL"].rstrip("/")
+    dst.write_text(src.replace("__DESKLINK_BUILD__", str(build_id()))
+                   .replace("__DESKLINK_UPDATE_BASE__", api + "/update"), encoding="utf-8")
     p.changed += 1
     p.replace("src/updater.rs", "mod artifact;\nmod download;\n",
               f"mod artifact;\nmod download;\npub mod desklink_update; // {MARK}\n")
@@ -308,6 +310,16 @@ def patch_desklink_update(p: Patcher):
               "    }\n")
 
 
+def patch_android_id(p: Patcher, b: dict):
+    # Own Android package id, so DeskLink installs beside (not over) official RustDesk.
+    # Only applicationId changes; namespace and Kotlin packages stay as upstream.
+    app_id = b.get("ANDROID_ID") or "ir.desklink.app"
+    if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+", app_id):
+        sys.exit(f"[error] ANDROID_ID must look like ir.desklink.app, got {app_id!r}")
+    p.replace("flutter/android/app/build.gradle", 'applicationId "com.carriez.flutter_hbb"',
+              f'applicationId "{app_id}"')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -330,7 +342,8 @@ def main():
     patch_names(p, b)
     patch_windows_install(p)
     patch_desklink_ui(p)
-    patch_desklink_update(p)
+    patch_desklink_update(p, b)
+    patch_android_id(p, b)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")

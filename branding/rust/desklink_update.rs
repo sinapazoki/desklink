@@ -5,11 +5,12 @@
 //    "size":31457280,"sha256":"<64 hex>","notes":""}
 // and, when the user presses "Update", downloads <api-server>/update/<file>, checks its
 // size and SHA256, and hands it to RustDesk's own Windows update path (`--update`).
-// The address follows the app's api-server setting, so a domain change needs no code change.
+// The address is baked in from brand.env API_URL; after a domain change keep the old
+// domain serving /update/ for a while so older installs can reach the new build.
 //
 // apply_brand.py copies this file to src/updater/desklink_update.rs and fills in BUILD.
 
-use hbb_common::{bail, config::Config, log, ResultType};
+use hbb_common::{bail, log, ResultType};
 use serde_derive::Deserialize;
 use std::sync::Mutex;
 
@@ -34,16 +35,16 @@ struct Manifest {
     notes: String,
 }
 
+/// Fixed at build time (brand.env API_URL), so updates keep coming from DeskLink's own
+/// server even when a user points the app at their own ID/relay server.
+const UPDATE_BASE: &str = "__DESKLINK_UPDATE_BASE__";
+
 fn base_url() -> ResultType<String> {
-    let api = crate::common::get_api_server(
-        Config::get_option("api-server"),
-        Config::get_option("custom-rendezvous-server"),
-    );
-    let api = api.trim_end_matches('/');
-    if !api.starts_with("https://") {
-        bail!("update server must use https: {api:?}");
+    let base = UPDATE_BASE.trim_end_matches('/');
+    if !base.starts_with("https://") {
+        bail!("update server must use https: {base:?}");
     }
-    Ok(format!("{api}/update"))
+    Ok(base.to_owned())
 }
 
 fn valid_file_name(name: &str) -> bool {
