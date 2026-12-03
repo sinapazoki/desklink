@@ -27,7 +27,7 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xdotool imagemagick dbus-x11 libgl1-mesa-dri fonts-noto-core >/dev/null
+          sudo apt-get install -y -qq xvfb xdotool imagemagick dbus-x11 libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgl1 mesa-utils fonts-noto-core >/dev/null
           sudo apt-get install -y -qq ./deb/$(ls deb | grep -v unattended | head -1) >/dev/null || sudo apt-get -f install -y -qq >/dev/null
           ls /usr/bin | grep -i desk || true
 
@@ -67,9 +67,9 @@ jobs:
             click $X 214; shoot "$tag-3-book"
             click $X 266; shoot "$tag-4-history"
             click $X 770; sleep 4; shoot "$tag-5-settings"
-            pkill -f "$BIN" || true; sleep 3
+            pkill -u "$(id -u)" -f "$BIN" || true; sleep 3
           }
-          export DISPLAY=:99
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
           Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
           sleep 3
           eval $(dbus-launch --sh-syntax)
