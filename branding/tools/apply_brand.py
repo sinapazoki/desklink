@@ -226,6 +226,20 @@ def patch_names(p: Patcher, b: dict):
     p.replace("res/rustdesk.desktop", "Name=RustDesk\n", f"Name={name}\n")
 
 
+def patch_windows_install(p: Patcher):
+    # First install copies rustdesk.exe but starts {APP_NAME}.exe; add the rename step
+    # that upstream only runs on updates.
+    f = "src/platform/windows.rs"
+    p.replace(f, 'md \\"{path}\\"\n{copy_exe}\nreg add {subkey} /f\n',
+              'md \\"{path}\\"\n{copy_exe}\n{rename_exe}\nreg add {subkey} /f\n',
+              done_if='{copy_exe}\n{rename_exe}\nreg add {subkey} /f\n')
+    p.replace(f, "        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,\n"
+                 "        import_config = get_import_config(&exe),\n",
+              "        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,\n"
+              f"        rename_exe = rename_exe_cmd(&src_exe, &path)?, // {MARK}\n"
+              "        import_config = get_import_config(&exe),\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -246,6 +260,7 @@ def main():
     patch_fonts(p)
     patch_icons(p)
     patch_names(p, b)
+    patch_windows_install(p)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")
