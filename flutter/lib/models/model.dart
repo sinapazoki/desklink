@@ -39,6 +39,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:vector_math/vector_math.dart' show Vector2;
 
 import '../common.dart';
+import '../common/widgets/desklink_ui.dart'; // DESKLINK-BRAND
 import '../utils/image.dart' as img;
 import '../common/widgets/dialog.dart';
 import 'input_model.dart';
@@ -483,6 +484,7 @@ class FfiModel with ChangeNotifier {
 
   _handleScreenshot(
       Map<String, dynamic> evt, SessionID sessionId, String peerId) {
+    if (dlHandleThumbScreenshot(evt, sessionId)) return; // DESKLINK-BRAND
     timerScreenshot?.cancel();
     timerScreenshot = null;
     final msg = evt['msg'] ?? '';
@@ -4148,6 +4150,8 @@ class FFI {
       chatModel.resetClientMode();
       connType = ConnType.defaultConn;
       canvasModel.id = id;
+      dlSessionStarted(id); // DESKLINK-BRAND
+      imageModel.addCallbackOnFirstImage((_) => dlScheduleThumb(this, id)); // DESKLINK-BRAND
       imageModel.id = id;
       cursorModel.peerId = id;
     }
@@ -4377,6 +4381,7 @@ class FFI {
   /// Close the remote session.
   Future<void> close({bool closeSession = true}) async {
     closed = true;
+    if (connType == ConnType.defaultConn) dlSessionEnded(imageModel.id); // DESKLINK-BRAND
     if (isWeb) {
       platformFFI.clearVideoFrameCallback();
     }

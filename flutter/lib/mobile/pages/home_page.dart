@@ -8,6 +8,7 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
+import '../desklink_mobile.dart'; // DESKLINK-BRAND
 
 abstract class PageShape extends Widget {
   final String title = "";
@@ -47,7 +48,9 @@ class HomePageState extends State<HomePage> {
 
   void initPages() {
     _pages.clear();
-    if (!bind.isIncomingOnly()) {
+    if (!bind.isIncomingOnly() && dlMobileOn && isAndroid) { // DESKLINK-BRAND
+      _pages.addAll([DLMobileConnectPage(), DLMobileDevicesPage()]);
+    } else if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
         appBarActions: [],
       ));
@@ -72,7 +75,22 @@ class HomePageState extends State<HomePage> {
           }
           return false;
         },
-        child: Scaffold(
+        child: dlMobileOn && isAndroid // DESKLINK-BRAND
+            ? DLMobileShell(
+                pages: _pages,
+                index: _selectedIndex,
+                onTap: _dlTap,
+                title: appTitle(),
+                hiddenNav: BottomNavigationBar(
+                  key: navigationBarKey,
+                  items: const [
+                    BottomNavigationBarItem(icon: Icon(Icons.home), label: ''),
+                    BottomNavigationBarItem(icon: Icon(Icons.chat), label: ''),
+                  ],
+                  currentIndex: isChatPageCurrentTab ? 1 : 0,
+                  onTap: (i) => _dlTap(i == 1 ? _chatPageTabIndex : 0),
+                ))
+            : Scaffold(
           // backgroundColor: MyTheme.grayBg,
           appBar: AppBar(
             centerTitle: true,
@@ -105,6 +123,19 @@ class HomePageState extends State<HomePage> {
           body: _pages.elementAt(_selectedIndex),
         ));
   }
+
+  void _dlTap(int index) => setState(() { // DESKLINK-BRAND
+        if (index < 0 || index >= _pages.length) return;
+        if (_selectedIndex != index) {
+          _selectedIndex = index;
+          if (isChatPageCurrentTab) {
+            gFFI.chatModel.hideChatIconOverlay();
+            gFFI.chatModel.hideChatWindowOverlay();
+            gFFI.chatModel.mobileClearClientUnread(
+                gFFI.chatModel.currentKey.connId);
+          }
+        }
+      });
 
   Widget appTitle() {
     final currentUser = gFFI.chatModel.currentUser;
