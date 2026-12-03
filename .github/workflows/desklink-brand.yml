@@ -61,11 +61,13 @@ jobs:
         run: |
           set -euo pipefail
           cp -r branding /tmp/branding
+          cp .github/workflows/desklink-check.yml /tmp/desklink-check.yml
           git fetch --no-tags https://github.com/rustdesk/rustdesk.git "refs/tags/$TAG:refs/tags/upstream-$TAG"
           git checkout -f -B desklink "upstream-$TAG"
           rm -rf branding
           cp -r /tmp/branding branding
           cp branding/ci/desklink-release.yml .github/workflows/desklink-release.yml
+          cp /tmp/desklink-check.yml .github/workflows/desklink-check.yml
 
       - name: Apply branding
         run: python3 branding/tools/apply_brand.py

@@ -22,6 +22,9 @@ from brandenv import load_brand  # noqa: E402
 
 
 def svg_to_png(size: int) -> Image.Image:
+    # A square assets/icon.png (app icon) wins over logo.svg when present.
+    if (ASSETS / "icon.png").is_file():
+        return Image.open(ASSETS / "icon.png").convert("RGBA").resize((size, size), Image.LANCZOS)
     if not shutil.which("rsvg-convert"):
         sys.exit("rsvg-convert not found (apt install librsvg2-bin)")
     data = subprocess.run(
@@ -38,14 +41,24 @@ def save_png(img: Image.Image, name: str) -> None:
     img.save(p, optimize=True)
 
 
-def wordmark(app_name: str, text_rgb, height: int = 120, width: int = 600) -> Image.Image:
-    """Icon + product name, max 300x60 logical (rendered @2x)."""
+def mark_image(variant: str, height: int):
+    """The transparent logo mark (assets/logo.png or logo_dark.png) cropped and scaled to height."""
+    f = ASSETS / ("logo_dark.png" if variant == "dark" else "logo.png")
+    if not f.is_file():
+        return None
+    m = Image.open(f).convert("RGBA")
+    m = m.crop(m.getbbox())
+    return m.resize((round(m.width * height / m.height), height), Image.LANCZOS)
+
+
+def wordmark(app_name: str, text_rgb, height: int = 120, width: int = 600, variant: str = "light") -> Image.Image:
+    """Logo + product name, max 300x60 logical (rendered @2x)."""
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    icon = svg_to_png(height - 16)
-    img.alpha_composite(icon, (0, 8))
+    icon = mark_image(variant, height - 24) or svg_to_png(height - 16)
+    img.alpha_composite(icon, (0, (height - icon.height) // 2))
     font = ImageFont.truetype(str(ASSETS / "fonts" / "Vazirmatn-Bold.ttf"), int(height * 0.5))
     d = ImageDraw.Draw(img)
-    x = height + 8
+    x = icon.width + 14
     bbox = d.textbbox((0, 0), app_name, font=font)
     y = (height - (bbox[3] - bbox[1])) // 2 - bbox[1]
     d.text((x, y), app_name, font=font, fill=text_rgb)
@@ -94,7 +107,14 @@ def main() -> None:
 
     # header logos shown at the top of the main window (light / dark theme)
     save_png(wordmark(brand["APP_NAME"], hex_rgb(brand["ACCENT_DARK"])), "logo_light.png")
-    save_png(wordmark(brand["APP_NAME"], (255, 255, 255)), "logo_dark.png")
+    save_png(wordmark(brand["APP_NAME"], (255, 255, 255), variant="dark"), "logo_dark.png")
+    if (ASSETS / "icon.png").is_file():
+        import base64
+        b64 = base64.b64encode((OUT / "icon.png").read_bytes()).decode()
+        (OUT / "logo.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            'viewBox="0 0 1024 1024"><image width="1024" height="1024" '
+            f'xlink:href="data:image/png;base64,{b64}"/></svg>\n')
     print(f"icons written to {OUT}")
 
 

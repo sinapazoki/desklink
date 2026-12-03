@@ -195,9 +195,10 @@ def patch_icons(p: Patcher):
                  "128x128.png", "128x128@2x.png"):
         p.copy(GEN / name, f"res/{name}")
     p.copy(GEN / "icon.png", "res/mac-icon.png")
-    p.copy(ASSETS / "logo.svg", "res/logo.svg")
+    svg = GEN / "logo.svg" if (GEN / "logo.svg").is_file() else ASSETS / "logo.svg"
+    p.copy(svg, "res/logo.svg")
     p.copy(GEN / "icon.ico", "flutter/windows/runner/resources/app_icon.ico")
-    p.copy(ASSETS / "logo.svg", "flutter/assets/icon.svg")
+    p.copy(svg, "flutter/assets/icon.svg")
     p.copy(GEN / "icon.png", "flutter/assets/icon.png")
     p.copy(GEN / "logo_light.png", "flutter/assets/logo_light.png")
     p.copy(GEN / "logo_dark.png", "flutter/assets/logo_dark.png")
@@ -240,6 +241,29 @@ def patch_windows_install(p: Patcher):
               "        import_config = get_import_config(&exe),\n")
 
 
+def patch_desklink_ui(p: Patcher):
+    # New glass home screen, as a part file of the upstream home page so all its
+    # logic (install cards, password, status) is reused; upstream layout stays reachable.
+    p.copy(BRAND_DIR / "flutter" / "desklink_home.dart",
+           "flutter/lib/desktop/pages/desklink_home.dart")
+    f = "flutter/lib/desktop/pages/desktop_home_page.dart"
+    p.replace(f, "import '../widgets/button.dart';\n",
+              "import '../widgets/button.dart';\n"
+              f"// {MARK}: DeskLink home\n"
+              "import 'dart:ui' as ui;\n"
+              "import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';\n"
+              "import 'package:flutter_hbb/models/peer_model.dart';\n"
+              "\npart 'desklink_home.dart';\n",
+              done_if="part 'desklink_home.dart';")
+    p.replace(f, "    super.build(context);\n"
+                 "    final isIncomingOnly = bind.isIncomingOnly();\n"
+                 "    return _buildBlock(\n",
+              "    super.build(context);\n"
+              "    final isIncomingOnly = bind.isIncomingOnly();\n"
+              f"    if (!isIncomingOnly) return _buildBlock(child: buildDeskLinkHome(context)); // {MARK}\n"
+              "    return _buildBlock(\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -261,6 +285,7 @@ def main():
     patch_icons(p)
     patch_names(p, b)
     patch_windows_install(p)
+    patch_desklink_ui(p)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")
