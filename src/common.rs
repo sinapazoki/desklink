@@ -2507,6 +2507,7 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    apply_brand_config(); // DESKLINK-BRAND
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2605,6 +2606,7 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
+    apply_brand_config(); // DESKLINK-BRAND
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;
@@ -2618,8 +2620,13 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to dec custom client config");
         return;
     };
+    apply_custom_client_json(&data);
+}
+
+// DESKLINK-BRAND: split out so the built-in brand config can reuse it without a signature.
+fn apply_custom_client_json(data: &[u8]) {
     let Ok(mut data) =
-        serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
+        serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(data)
     else {
         log::error!("Failed to parse custom client config");
         return;
@@ -2675,6 +2682,27 @@ pub fn read_custom_client(config: &str) {
                 .insert(k, v.to_owned());
         };
     }
+}
+
+/// DESKLINK-BRAND: settings compiled into this build (branding/brand.env -> res/brand.json).
+/// Runs once, before any config is read, so the app name and server settings
+/// are in place for the config path, the service name and every connection.
+pub fn apply_brand_config() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        const BRAND: &[u8] = include_bytes!("../res/brand.json");
+        apply_custom_client_json(BRAND);
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(BRAND) {
+            if let Some(host) = v
+                .pointer("/override-settings/custom-rendezvous-server")
+                .and_then(|x| x.as_str())
+            {
+                if !host.is_empty() {
+                    *config::PROD_RENDEZVOUS_SERVER.write().unwrap() = host.to_owned();
+                }
+            }
+        }
+    });
 }
 
 #[inline]
