@@ -267,6 +267,10 @@ def patch_desklink_ui(p: Patcher, b: dict):
               "import 'dart:ui' as ui;\n"
               "import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';\n"
               "import 'package:flutter_hbb/models/peer_model.dart';\n"
+              "import 'package:flutter_hbb/common/widgets/desklink_ui.dart';\n"
+              "import 'package:flutter_hbb/common/widgets/peers_view.dart';\n"
+              "import 'package:flutter_hbb/common/widgets/address_book.dart';\n"
+              "import 'package:flutter_hbb/common/widgets/login.dart';\n"
               "\npart 'desklink_home.dart';\n",
               done_if="part 'desklink_home.dart';")
     p.replace(f, "    super.build(context);\n"
@@ -334,15 +338,44 @@ def patch_android_id(p: Patcher, b: dict):
               f'applicationId "{app_id}"')
 
 
-def patch_desklink_settings(p: Patcher):
+def patch_desklink_settings(p: Patcher, b: dict):
     # DeskLink About page, and right-to-left layout of the main window when the app
     # language is Persian (settings included). Remote-session windows keep upstream layout.
     p.copy(BRAND_DIR / "flutter" / "desklink_about.dart",
            "flutter/lib/desktop/pages/desklink_about.dart")
+    about = p.path("flutter/lib/desktop/pages/desklink_about.dart")
+    about.write_text(about.read_text(encoding="utf-8")
+                     .replace("__DESKLINK_HOST__", b["SERVER_HOST"]), encoding="utf-8")
     f = "flutter/lib/desktop/pages/desktop_setting_page.dart"
     p.replace(f, "import '../../common/widgets/login.dart';\n",
-              "import '../../common/widgets/login.dart';\n\npart 'desklink_about.dart'; // " + MARK + "\n",
+              "import '../../common/widgets/login.dart';\nimport '../../common/widgets/desklink_ui.dart';\n"
+              "import '../../common/formatter/id_formatter.dart';\nimport 'dart:ui' as ui;\n\npart 'desklink_about.dart'; // " + MARK + "\n",
               done_if="part 'desklink_about.dart';")
+    p.copy(BRAND_DIR / "flutter" / "desklink_settings.dart",
+           "flutter/lib/desktop/pages/desklink_settings.dart")
+    p.replace(f, "part 'desklink_about.dart'; // " + MARK + "\n",
+              "part 'desklink_about.dart'; // " + MARK + "\npart 'desklink_settings.dart'; // " + MARK + "\n",
+              done_if="part 'desklink_settings.dart';")
+    p.replace(f, "  Widget build(BuildContext context) {\n    super.build(context);\n    return Scaffold(\n      backgroundColor: Theme.of(context).colorScheme.background,\n",
+              "  Widget build(BuildContext context) {\n    super.build(context);\n"
+              f"    if (_dlSettingsOn) return _dlSettingsShell(context); // {MARK}\n"
+              "    return Scaffold(\n      backgroundColor: Theme.of(context).colorScheme.background,\n")
+    p.replace(f, "Widget _Card(\n    {required String title,\n    required List<Widget> children,\n    List<Widget>? title_suffix}) {\n",
+              "Widget _Card(\n    {required String title,\n    required List<Widget> children,\n    List<Widget>? title_suffix}) {\n"
+              f"  if (_dlSettingsOn) return _dlCard(title, children, title_suffix); // {MARK}\n")
+    p.replace(f, "  return GestureDetector(\n    child: Obx(\n      () => Row(\n        children: [\n          Checkbox(",
+              f"  if (_dlSettingsOn) {{ // {MARK}\n"
+              "    return _dlOptionRow(context, label, key, ref,\n"
+              "        enabled && !isOptFixed ? (v) => onChanged(v) : null, trailing, enabled);\n  }\n"
+              "  return GestureDetector(\n    child: Obx(\n      () => Row(\n        children: [\n          Checkbox(")
+    p.replace(f, "    return _Card(title: 'Theme', children: [\n      _Radio<String>(context,\n",
+              f"    if (_dlSettingsOn) {{ // {MARK}\n"
+              "      return _Card(title: 'Theme', children: [\n"
+              "        _dlThemeTiles(context, current, isOptFixed ? null : onChanged)\n      ]);\n    }\n"
+              "    return _Card(title: 'Theme', children: [\n      _Radio<String>(context,\n")
+    p.replace(f, "          children: [\n            _lock(locked, 'Unlock Security Settings', () {\n",
+              f"          children: [\n            if (_dlSettingsOn) const _DLSecurityStatus(), // {MARK}\n"
+              "            _lock(locked, 'Unlock Security Settings', () {\n")
     p.replace(f, "class _AboutState extends State<_About> {\n  @override\n  Widget build(BuildContext context) {\n",
               "class _AboutState extends State<_About> {\n  @override\n  Widget build(BuildContext context) {\n"
               f"    if (_dlAboutEnabled) return const _DLAbout(); // {MARK}\n")
@@ -363,6 +396,214 @@ def patch_desklink_settings(p: Patcher):
              "  return Directionality(\n"
              "      textDirection: fa ? TextDirection.rtl : TextDirection.ltr, child: c);\n"
              "}\n")
+
+
+def patch_desklink_peers(p: Patcher):
+    # DeskLink peer cards with screen previews, chip filters and connection history.
+    w = "flutter/lib/common/widgets/"
+    p.copy(BRAND_DIR / "flutter" / "desklink_ui.dart", w + "desklink_ui.dart")
+    p.copy(BRAND_DIR / "flutter" / "desklink_peer_card.dart", w + "desklink_peer_card.dart")
+    f = w + "peer_card.dart"
+    p.replace(f, "import 'dart:math' as math;\n",
+              "import 'dart:math' as math;\n"
+              f"import 'desklink_ui.dart'; // {MARK}\n\npart 'desklink_peer_card.dart'; // {MARK}\n",
+              done_if="part 'desklink_peer_card.dart';")
+    p.replace(f, "  Widget _buildPeerCard(\n      BuildContext context, Peer peer, Rx<BoxDecoration?> deco) {\n",
+              "  Widget _buildPeerCard(\n      BuildContext context, Peer peer, Rx<BoxDecoration?> deco) {\n"
+              f"    if (!isWeb) return _dlCard(context, peer); // {MARK}\n")
+    f = w + "peers_view.dart"
+    p.replace(f, "import 'peer_card.dart';\n",
+              f"import 'peer_card.dart';\nimport 'desklink_ui.dart'; // {MARK}\n")
+    p.replace(f, "width: 220, height: 140, child: visibilityChild)",
+              f"width: 252, height: 204, child: visibilityChild) // {MARK}")
+    p.replace(f, "      peers = peers.where((peer) => widget.peerFilter!(peer)).toList();\n    }\n",
+              "      peers = peers.where((peer) => widget.peerFilter!(peer)).toList();\n    }\n"
+              "    if (widget.peers.name == PeersModelName.recent) {\n"
+              f"      peers = peers.where(dlPeerFilter).toList(); // {MARK}\n    }}\n")
+    p.copy(BRAND_DIR / "flutter" / "desklink_address_book.dart", w + "desklink_address_book.dart")
+    f = w + "address_book.dart"
+    p.replace(f, "import 'login.dart';\n",
+              f"import 'login.dart';\nimport 'desklink_ui.dart'; // {MARK}\n\npart 'desklink_address_book.dart'; // {MARK}\n",
+              done_if="part 'desklink_address_book.dart';")
+    p.replace(f, "  Widget _buildAddressBookLandscape() {\n",
+              "  Widget _buildAddressBookLandscape() {\n"
+              f"    if (!isWeb) return _dlAbLandscape(); // {MARK}\n")
+    f = "flutter/lib/models/model.dart"
+    p.replace(f, "import '../common.dart';\n",
+              f"import '../common.dart';\nimport '../common/widgets/desklink_ui.dart'; // {MARK}\n")
+    p.replace(f, "      connType = ConnType.defaultConn;\n      canvasModel.id = id;\n",
+              "      connType = ConnType.defaultConn;\n      canvasModel.id = id;\n"
+              f"      dlSessionStarted(id); // {MARK}\n"
+              f"      imageModel.addCallbackOnFirstImage((_) => dlScheduleThumb(this, id)); // {MARK}\n")
+    p.replace(f, "  Future<void> close({bool closeSession = true}) async {\n    closed = true;\n",
+              "  Future<void> close({bool closeSession = true}) async {\n    closed = true;\n"
+              f"    if (connType == ConnType.defaultConn) dlSessionEnded(imageModel.id); // {MARK}\n")
+    p.replace(f, "      Map<String, dynamic> evt, SessionID sessionId, String peerId) {\n    timerScreenshot?.cancel();\n",
+              "      Map<String, dynamic> evt, SessionID sessionId, String peerId) {\n"
+              f"    if (dlHandleThumbScreenshot(evt, sessionId)) return; // {MARK}\n"
+              "    timerScreenshot?.cancel();\n")
+
+
+def patch_desklink_toolbar(p: Patcher):
+    # Glass session toolbar with labels and peer info; menus and actions unchanged.
+    p.copy(BRAND_DIR / "flutter" / "desklink_toolbar.dart",
+           "flutter/lib/desktop/widgets/desklink_toolbar.dart")
+    f = "flutter/lib/desktop/widgets/remote_toolbar.dart"
+    p.replace(f, "import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';\n",
+              "import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';\n"
+              f"import 'dart:ui' as ui; // {MARK}\n\npart 'desklink_toolbar.dart'; // {MARK}\n",
+              done_if="part 'desklink_toolbar.dart';")
+    p.replace(f, "  static const Color blueColor = MyTheme.button;\n  static const Color hoverBlueColor = MyTheme.accent;\n"
+                 "  static Color inactiveColor = Colors.grey[800]!;\n  static Color hoverInactiveColor = Colors.grey[850]!;\n\n"
+                 "  static const Color redColor = Colors.redAccent;\n  static const Color hoverRedColor = Colors.red;\n",
+              f"  // {MARK}: glass toolbar colors\n"
+              "  static const Color blueColor = Color(0x0AFFFFFF);\n  static const Color hoverBlueColor = Color(0x4714A89B);\n"
+              "  static Color inactiveColor = const Color(0x0AFFFFFF);\n  static Color hoverInactiveColor = const Color(0x29FFFFFF);\n\n"
+              "  static const Color redColor = Color(0xE6EB5050);\n  static const Color hoverRedColor = Color(0xFFEB5050);\n")
+    p.replace(f, "  static const double buttonSize = 32;\n  static const double buttonHMargin = 2;\n"
+                 "  static const double buttonVMargin = 6;\n  static const double iconRadius = 8;\n",
+              f"  static const double buttonSize = 36; // {MARK}\n  static const double buttonHMargin = 3;\n"
+              "  static const double buttonVMargin = 6;\n  static const double iconRadius = 11;\n")
+    p.replace(f, "  static double menuBorderRadius = isWindows ? 5.0 : 7.0;\n",
+              f"  static double menuBorderRadius = 14.0; // {MARK}\n")
+    p.replace(f, "  Widget _buildToolbar(\n      BuildContext context, _ToolbarEdge edge, bool isHorizontal) {\n"
+                 "    final List<Widget> toolbarItems = [];\n    toolbarItems.add(_PinMenu(state: widget.state));\n",
+              "  Widget _buildToolbar(\n      BuildContext context, _ToolbarEdge edge, bool isHorizontal) {\n"
+              f"    _dlLabels = isHorizontal; // {MARK}\n"
+              "    final List<Widget> toolbarItems = [];\n    toolbarItems.add(_PinMenu(state: widget.state));\n"
+              f"    if (isHorizontal) toolbarItems.add(_DLSessionInfo(id: widget.id, ffi: widget.ffi)); // {MARK}\n")
+    p.replace(f, "    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));",
+              f"    final toolbarBorderRadius = BorderRadius.all(Radius.circular(18.0)); // {MARK}")
+    p.replace(f, "    final toolbarMaterial = Material(\n      elevation: _ToolbarTheme.elevation,",
+              f"    final toolbarMaterial = _dlGlassBar(toolbarBorderRadius, Material( // {MARK}\n      elevation: 0,")
+    p.replace(f, "      color: Theme.of(context)\n          .menuBarTheme\n          .style\n          ?.backgroundColor\n"
+                 "          ?.resolve(MaterialState.values.toSet()),\n      child: SingleChildScrollView(\n        scrollDirection: innerAxis,",
+              f"      color: Colors.transparent, // {MARK}\n      child: SingleChildScrollView(\n        scrollDirection: innerAxis,")
+    p.replace(f, "    );\n    final handle = _buildDraggableCollapse(context, edge, isHorizontal);",
+              f"    )); // {MARK}\n    final handle = _buildDraggableCollapse(context, edge, isHorizontal);")
+    p.replace(f, "    button = Tooltip(\n      message: translate(widget.tooltip),\n      child: button,\n    );\n    if (widget.topLevel) {\n",
+              "    button = Tooltip(\n      message: translate(widget.tooltip),\n      child: button,\n    );\n"
+              f"    if (widget.topLevel) button = _dlLabeled(button, widget.tooltip); // {MARK}\n"
+              "    if (widget.topLevel) {\n")
+    p.replace(f, "    return MenuBar(children: [\n      button.marginSymmetric(\n          horizontal: _ToolbarTheme.buttonHMargin,\n",
+              "    return MenuBar(children: [\n"
+              f"      _dlLabeled(button, widget.tooltip).marginSymmetric( // {MARK}\n"
+              "          horizontal: _ToolbarTheme.buttonHMargin,\n")
+
+
+def patch_desklink_cm(p: Patcher):
+    # Incoming-connection window in the DeskLink style; logic unchanged.
+    p.copy(BRAND_DIR / "flutter" / "desklink_cm.dart", "flutter/lib/desktop/pages/desklink_cm.dart")
+    f = "flutter/lib/desktop/pages/server_page.dart"
+    p.replace(f, "import '../../models/server_model.dart';\n",
+              "import '../../models/server_model.dart';\n"
+              f"import '../../common/widgets/desklink_ui.dart'; // {MARK}\n\npart 'desklink_cm.dart'; // {MARK}\n",
+              done_if="part 'desklink_cm.dart';")
+    p.replace(f, "    builder: (context, value, child) => Column(\n      mainAxisAlignment: MainAxisAlignment.start,",
+              f"    builder: (context, value, child) => _dlCmBg(context, Column( // {MARK}\n      mainAxisAlignment: MainAxisAlignment.start,")
+    p.replace(f, "    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),\n  );\n}",
+              f"    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0)), // {MARK}\n  );\n}}")
+    p.replace(f, "  Widget build(BuildContext context) {\n    super.build(context);\n    return Container(\n      decoration: BoxDecoration(\n        borderRadius: BorderRadius.circular(10.0),\n        gradient: LinearGradient(",
+              "  Widget build(BuildContext context) {\n    super.build(context);\n"
+              f"    if (_dlCm) return _dlHeader(context); // {MARK}\n"
+              "    return Container(\n      decoration: BoxDecoration(\n        borderRadius: BorderRadius.circular(10.0),\n        gradient: LinearGradient(")
+    p.replace(f, "      Function(bool)? onTap, String tooltipText,\n      {required bool canModify}) {\n",
+              "      Function(bool)? onTap, String tooltipText,\n      {required bool canModify}) {\n"
+              f"    if (_dlCm) return _dlPermTile(enabled, iconData, onTap, tooltipText, canModify); // {MARK}\n")
+    p.replace(f, "        color: Theme.of(context).colorScheme.background,\n        boxShadow: [\n          BoxShadow(\n            color: Colors.black.withOpacity(0.2),",
+              f"        color: _dlCm ? DLC.glass2(context) : Theme.of(context).colorScheme.background, // {MARK}\n"
+              "        border: _dlCm ? Border.all(color: DLC.stroke(context)) : null,\n"
+              "        boxShadow: [\n          BoxShadow(\n            color: Colors.black.withOpacity(_dlCm ? 0.0 : 0.2),")
+    p.replace(f, "      width: double.infinity,\n      height: 160.0,",
+              f"      width: double.infinity,\n      height: _dlCm ? 196.0 : 160.0, // {MARK}")
+    p.replace(f, "    final btn = Container(\n      height: 28,",
+              f"    final btn = Container(\n      height: _dlCm ? 44 : 28, // {MARK}")
+    p.replace(f, "      textWidget = Expanded(\n        child: Text(\n          translate(text),\n          style: TextStyle(color: textColor),",
+              "      textWidget = Expanded(\n        child: Text(\n          translate(text),\n"
+              f"          style: TextStyle(color: textColor, fontWeight: _dlCm ? FontWeight.w700 : null), // {MARK}")
+    p.replace(f, "    final borderRadius = BorderRadius.circular(10.0);\n    final btn = Container(",
+              f"    final borderRadius = BorderRadius.circular(_dlCm ? 13.0 : 10.0); // {MARK}\n    final btn = Container(")
+
+
+def patch_desklink_mobile(p: Patcher, b: dict):
+    # Android screens in the DeskLink style (bottom bar, Connect, Devices, share screen,
+    # cards and settings colors). Other platforms keep upstream's mobile UI.
+    dst = p.root / "flutter/lib/mobile/desklink_mobile.dart"
+    dst.write_text((BRAND_DIR / "flutter" / "desklink_mobile.dart").read_text(encoding="utf-8")
+                   .replace("__DESKLINK_HOST__", b["SERVER_HOST"]), encoding="utf-8")
+    p.changed += 1
+    f = "flutter/lib/mobile/pages/home_page.dart"
+    p.replace(f, "import 'connection_page.dart';\n",
+              f"import 'connection_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    p.replace(f, "    if (!bind.isIncomingOnly()) {\n      _pages.add(ConnectionPage(\n        appBarActions: [],\n      ));\n    }\n",
+              f"    if (!bind.isIncomingOnly() && dlMobileOn && isAndroid) {{ // {MARK}\n"
+              "      _pages.addAll([DLMobileConnectPage(), DLMobileDevicesPage()]);\n"
+              "    } else if (!bind.isIncomingOnly()) {\n      _pages.add(ConnectionPage(\n        appBarActions: [],\n      ));\n    }\n")
+    p.replace(f, "        child: Scaffold(\n          // backgroundColor: MyTheme.grayBg,\n",
+              f"        child: dlMobileOn && isAndroid // {MARK}\n"
+              "            ? DLMobileShell(\n"
+              "                pages: _pages,\n"
+              "                index: _selectedIndex,\n"
+              "                onTap: _dlTap,\n"
+              "                title: appTitle(),\n"
+              "                hiddenNav: BottomNavigationBar(\n"
+              "                  key: navigationBarKey,\n"
+              "                  items: const [\n"
+              "                    BottomNavigationBarItem(icon: Icon(Icons.home), label: ''),\n"
+              "                    BottomNavigationBarItem(icon: Icon(Icons.chat), label: ''),\n"
+              "                  ],\n"
+              "                  currentIndex: isChatPageCurrentTab ? 1 : 0,\n"
+              "                  onTap: (i) => _dlTap(i == 1 ? _chatPageTabIndex : 0),\n"
+              "                ))\n"
+              "            : Scaffold(\n          // backgroundColor: MyTheme.grayBg,\n")
+    p.replace(f, "  Widget appTitle() {\n",
+              f"  void _dlTap(int index) => setState(() {{ // {MARK}\n"
+              "        if (index < 0 || index >= _pages.length) return;\n"
+              "        if (_selectedIndex != index) {\n"
+              "          _selectedIndex = index;\n"
+              "          if (isChatPageCurrentTab) {\n"
+              "            gFFI.chatModel.hideChatIconOverlay();\n"
+              "            gFFI.chatModel.hideChatWindowOverlay();\n"
+              "            gFFI.chatModel.mobileClearClientUnread(\n"
+              "                gFFI.chatModel.currentKey.connId);\n"
+              "          }\n"
+              "        }\n"
+              "      });\n\n"
+              "  Widget appTitle() {\n")
+    f = "flutter/lib/mobile/pages/server_page.dart"
+    p.replace(f, "import 'home_page.dart';\n",
+              f"import 'home_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    p.replace(f, "    final serverModel = Provider.of<ServerModel>(context);\n\n    const Color colorPositive = Colors.green;",
+              "    final serverModel = Provider.of<ServerModel>(context);\n"
+              f"    if (dlMobileOn) {{ // {MARK}\n"
+              "      return dlServerInfoCard(context, serverModel, onToggle: () {\n"
+              "        if (!serverModel.mediaOk &&\n"
+              "            gFFI.userModel.userName.value.isEmpty &&\n"
+              "            bind.mainGetLocalOption(key: 'show-scam-warning') != 'N') {\n"
+              "          showScamWarning(context, serverModel);\n"
+              "        } else {\n"
+              "          serverModel.toggleService();\n"
+              "        }\n"
+              "      });\n"
+              "    }\n\n    const Color colorPositive = Colors.green;")
+    p.replace(f, "                        gFFI.serverModel.isStart\n                            ? ServerInfo()",
+              f"                        gFFI.serverModel.isStart || dlMobileOn // {MARK}\n                            ? ServerInfo()")
+    p.replace(f, "  @override\n  Widget build(BuildContext context) {\n    final children = [child];\n    if (title != null) {",
+              "  @override\n  Widget build(BuildContext context) {\n"
+              f"    if (dlMobileOn) return dlPaddingCard(context, title, child); // {MARK}\n"
+              "    final children = [child];\n    if (title != null) {")
+    p.replace(f, "  @override\n  Widget build(BuildContext context) {\n    return SwitchListTile(\n        visualDensity: VisualDensity.compact,",
+              "  @override\n  Widget build(BuildContext context) {\n"
+              f"    if (dlMobileOn) return dlSwitchRow(context, name, isOk, onPressed, enabled); // {MARK}\n"
+              "    return SwitchListTile(\n        visualDensity: VisualDensity.compact,")
+    f = "flutter/lib/mobile/pages/settings_page.dart"
+    p.replace(f, "import 'scan_page.dart';\n",
+              f"import 'scan_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    p.replace(f, "    final settings = SettingsList(\n      sections: [",
+              "    final settings = SettingsList(\n"
+              f"      lightTheme: dlMobileOn ? dlSettingsTheme(false) : null, // {MARK}\n"
+              "      darkTheme: dlMobileOn ? dlSettingsTheme(true) : null,\n"
+              "      sections: [")
 
 
 def main():
@@ -389,7 +630,11 @@ def main():
     patch_desklink_ui(p, b)
     patch_desklink_update(p, b)
     patch_android_id(p, b)
-    patch_desklink_settings(p)
+    patch_desklink_settings(p, b)
+    patch_desklink_peers(p)
+    patch_desklink_toolbar(p)
+    patch_desklink_cm(p)
+    patch_desklink_mobile(p, b)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")

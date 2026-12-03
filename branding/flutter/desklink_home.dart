@@ -130,14 +130,17 @@ extension _DeskLinkHome on _DesktopHomePageState {
                   child: Obx(() {
                     switch (_dlPage.value) {
                       case 1:
+                        return const _DLDevicesPage();
                       case 2:
-                      case 3:
                         return Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                          child: _DLGlass(
-                              padding: const EdgeInsets.all(8),
-                              child: const PeerTabPage()),
+                          padding: const EdgeInsets.fromLTRB(22, 0, 26, 8),
+                          child: Obx(() => gFFI.userModel.isLogin
+                              ? const AddressBook(
+                                  menuPadding: EdgeInsets.all(8))
+                              : _dlLoginCard(context)),
                         );
+                      case 3:
+                        return const _DLHistoryPage();
                       default:
                         return _dlHome(context);
                     }
@@ -156,34 +159,30 @@ extension _DeskLinkHome on _DesktopHomePageState {
       return Obx(() {
         final active = _dlPage.value == page;
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
               if (tab != null) gFFI.peerTabModel.setCurrentTab(tab);
               _dlPage.value = page;
             },
-            child: Container(
-              width: 62,
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              decoration: BoxDecoration(
-                color: active ? _DL.soft(context) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: active
-                        ? _DL.accent.withOpacity(0.3)
-                        : Colors.transparent),
-              ),
-              child: Column(children: [
-                Icon(icon,
+            child: Tooltip(
+              message: label,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: active ? _DL.soft(context) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: active
+                          ? _DL.accent.withOpacity(0.33)
+                          : Colors.transparent),
+                ),
+                child: Icon(icon,
                     size: 21,
                     color: active ? _DL.acc(context) : _DL.mute(context)),
-                const SizedBox(height: 4),
-                Text(label,
-                    style: TextStyle(
-                        fontSize: 10.5,
-                        color: active ? _DL.acc(context) : _DL.mute(context))),
-              ]),
+              ),
             ),
           ),
         );
@@ -210,9 +209,9 @@ extension _DeskLinkHome on _DesktopHomePageState {
             const SizedBox(height: 16),
             item(0, Icons.home_outlined, _DL.t('خانه', 'Home')),
             item(1, Icons.desktop_windows_outlined,
-                _DL.t('دستگاه‌ها', 'Devices')),
+                _DL.t('دستگاه‌ها', 'Devices'), tab: 0),
             item(2, Icons.contacts_outlined, _DL.t('دفترچه', 'Book'), tab: 3),
-            item(3, Icons.history, _DL.t('اخیر', 'Recent'), tab: 0),
+            item(3, Icons.history, _DL.t('تاریخچه', 'History'), tab: 0),
             const Spacer(),
             if (!bind.isDisableSettings())
               IconButton(
@@ -1253,6 +1252,243 @@ class _DLServerDialogState extends State<_DLServerDialog> {
         ),
         ),
       ),
+    );
+  }
+}
+
+Widget _dlLoginCard(BuildContext context) {
+  return Center(
+    child: SizedBox(
+      width: 380,
+      child: DLGlass(
+        strong: true,
+        padding: const EdgeInsets.all(26),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.contacts_outlined, size: 40, color: DLC.acc(context)),
+          const SizedBox(height: 12),
+          Text(dlT('دفترچه‌ی آدرس', 'Address book'),
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: DLC.text(context))),
+          const SizedBox(height: 6),
+          Text(
+              dlT('برای ذخیره و همگام‌سازی دستگاه‌ها وارد حساب خود شوید.',
+                  'Sign in to save and sync your devices.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: DLC.mute(context))),
+          const SizedBox(height: 18),
+          ElevatedButton(
+            onPressed: loginDialog,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DLC.accent,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              minimumSize: const Size(160, 44),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text(dlT('ورود', 'Sign in')),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
+// ---- Devices page ----
+
+class _DLDevicesPage extends StatefulWidget {
+  const _DLDevicesPage();
+  @override
+  State<_DLDevicesPage> createState() => _DLDevicesPageState();
+}
+
+class _DLDevicesPageState extends State<_DLDevicesPage> {
+  @override
+  void initState() {
+    super.initState();
+    dlRefreshFavs(force: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = [
+      MapEntry('', dlT('همه', 'All')),
+      MapEntry('online', dlT('آنلاین', 'Online')),
+      MapEntry('fav', dlT('علاقه‌مندی‌ها', 'Favorites')),
+      MapEntry('windows', dlT('ویندوز', 'Windows')),
+      MapEntry('android', dlT('اندروید', 'Android')),
+      MapEntry('linux', dlT('لینوکس', 'Linux')),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 0, 26, 8),
+      child: Column(children: [
+        DLPageHeader(
+          title: dlT('دستگاه‌ها', 'Devices'),
+          subtitle: AnimatedBuilder(
+            animation: gFFI.recentPeersModel,
+            builder: (_, __) {
+              final all = gFFI.recentPeersModel.peers;
+              final on = all.where((p) => p.online).length;
+              return Text(dlNum(dlT('${all.length} دستگاه · $on آنلاین',
+                  '${all.length} devices · $on online')));
+            },
+          ),
+          actions: const [DLSearchBox(), DLViewToggle()],
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Obx(() => DLChips(
+              items: chips, selected: dlPeerChip.value, onTap: dlSetChip)),
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: RecentPeersView(menuPadding: const EdgeInsets.all(8)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ---- History page ----
+
+class _DLHistoryPage extends StatefulWidget {
+  const _DLHistoryPage();
+  @override
+  State<_DLHistoryPage> createState() => _DLHistoryPageState();
+}
+
+class _DLHistoryPageState extends State<_DLHistoryPage> {
+  late List<DLHistoryItem> _items = dlHistory();
+
+  @override
+  void initState() {
+    super.initState();
+    bind.mainLoadRecentPeers();
+    dlRefreshFavs();
+  }
+
+  Peer _peer(String id) {
+    for (final p in gFFI.recentPeersModel.peers) {
+      if (p.id == id) return p;
+    }
+    return Peer.fromJson({'id': id});
+  }
+
+  String _group(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final diff = today.difference(day).inDays;
+    if (diff <= 0) return dlT('امروز', 'Today');
+    if (diff == 1) return dlT('دیروز', 'Yesterday');
+    if (diff < 7) return dlT('این هفته', 'This week');
+    return dlT('قدیمی‌تر', 'Earlier');
+  }
+
+  String _when(DateTime d) {
+    final now = DateTime.now();
+    final diff = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(d.year, d.month, d.day))
+        .inDays;
+    String two(int v) => v.toString().padLeft(2, '0');
+    if (diff <= 1) return dlNum('${two(d.hour)}:${two(d.minute)}');
+    if (diff < 7) {
+      const fa = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'];
+      const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      return dlFa ? fa[d.weekday - 1] : en[d.weekday - 1];
+    }
+    return dlNum('${d.year}/${two(d.month)}/${two(d.day)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 0, 26, 8),
+      child: Column(children: [
+        DLPageHeader(
+          title: dlT('تاریخچه', 'History'),
+          subtitle: Text(dlT('آخرین اتصال‌های شما', 'Your latest connections')),
+          actions: [
+            if (_items.isNotEmpty)
+              TextButton.icon(
+                onPressed: () async {
+                  await bind.mainSetLocalOption(
+                      key: 'desklink-history', value: '');
+                  setState(() => _items = []);
+                },
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: Text(dlT('پاک کردن', 'Clear')),
+              ),
+            const DLSearchBox(),
+          ],
+        ),
+        Expanded(
+          child: AnimatedBuilder(
+            animation: gFFI.recentPeersModel,
+            builder: (context, _) => Obx(() {
+              final q = peerSearchText.value.trim().toLowerCase();
+              final groups = <String, List<DLHistoryItem>>{};
+              for (final e in _items) {
+                final p = _peer(e.id);
+                if (q.isNotEmpty &&
+                    !e.id.contains(q.replaceAll(' ', '')) &&
+                    !p.alias.toLowerCase().contains(q) &&
+                    !p.hostname.toLowerCase().contains(q)) {
+                  continue;
+                }
+                final d = DateTime.fromMillisecondsSinceEpoch(e.start);
+                groups.putIfAbsent(_group(d), () => []).add(e);
+              }
+              if (groups.isEmpty) {
+                return Center(
+                  child: Text(
+                      dlT('هنوز اتصالی ثبت نشده است.', 'No connections yet.'),
+                      style: TextStyle(color: DLC.mute(context))),
+                );
+              }
+              return ListView(children: [
+                for (final g in groups.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 12),
+                    child: Row(children: [
+                      Text(g.key,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: DLC.text(context))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Container(
+                              height: 1, color: DLC.stroke(context))),
+                    ]),
+                  ),
+                  Wrap(spacing: 16, runSpacing: 16, children: [
+                    for (final e in g.value)
+                      SizedBox(
+                        width: 252,
+                        height: 196,
+                        child: DLPeerCard(
+                          peer: _peer(e.id),
+                          meta:
+                              '${_when(DateTime.fromMillisecondsSinceEpoch(e.start))}\n${dlDuration(e.dur)}',
+                          onConnect: () => connect(context, e.id),
+                          onFile: () =>
+                              connect(context, e.id, isFileTransfer: true),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 14),
+                ],
+              ]);
+            }),
+          ),
+        ),
+      ]),
     );
   }
 }
