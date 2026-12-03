@@ -21,6 +21,9 @@ import 'package:flex_color_picker/flex_color_picker.dart';
 import '../../common.dart';
 import 'dialog.dart';
 import 'login.dart';
+import 'desklink_ui.dart'; // DESKLINK-BRAND
+
+part 'desklink_address_book.dart'; // DESKLINK-BRAND
 
 final hideAbTagsPanel = false.obs;
 
@@ -73,6 +76,7 @@ class _AddressBookState extends State<AddressBook> {
       });
 
   Widget _buildAddressBookLandscape() {
+    if (!isWeb) return _dlAbLandscape(); // DESKLINK-BRAND
     return Row(
       children: [
         Offstage(
