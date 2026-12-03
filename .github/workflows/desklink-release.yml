@@ -1,0 +1,58 @@
+# DeskLink — step 2 (lives on the "desklink" branch, copied there by desklink-brand.yml).
+# Builds with RustDesk's own pipeline, then publishes the files under the DeskLink name.
+name: DeskLink - release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "desklink-build"
+
+  publish:
+    needs: build
+    # Some upstream jobs (macOS/iOS signing, exotic targets) fail without RustDesk's own secrets.
+    # Publish whatever Windows / Linux / Android files were built anyway.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect, rename and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APP=$(grep -E '^APP_NAME=' branding/brand.env | cut -d= -f2 | tr -d '\r" ')
+          VER=$(grep -m1 -E '^version *=' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dl out
+          gh release download desklink-build -D dl \
+            -p '*.exe' -p '*.msi' -p '*.apk' -p '*.deb' -p '*.rpm' -p '*.AppImage' -p '*.flatpak' \
+            || { echo "::error::no build files found in release desklink-build"; exit 1; }
+          for f in dl/*; do
+            b=$(basename "$f")
+            case "$b" in *sciter*|*.sig) continue ;; esac
+            cp "$f" "out/${APP}-${b#rustdesk-}"
+          done
+          ls out >/dev/null 2>&1 && [ -n "$(ls out)" ] || { echo "::error::nothing to publish"; exit 1; }
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          TAG="v${VER}-${GITHUB_RUN_NUMBER}"
+          {
+            echo "${APP} ${VER} — built from RustDesk ${VER} (AGPL-3.0) with DeskLink branding."
+            echo
+            echo "- Windows: the x86_64 .exe (portable; install from inside the app) or the .msi"
+            echo "- Android: the .apk for your phone (aarch64 fits almost all phones)"
+            echo "- Linux: .deb / .rpm / AppImage"
+            echo
+            echo "Check downloads with SHA256SUMS.txt."
+          } > notes.md
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "${APP} ${VER} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+          echo "Published release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          ls -1 out >> "$GITHUB_STEP_SUMMARY"
