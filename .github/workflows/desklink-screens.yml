@@ -40,16 +40,21 @@ jobs:
           mkdir -p shots
           seed() {
             local lang=$1 theme=$2
-            rm -rf ~/.config/DeskLink; mkdir -p ~/.config/DeskLink/peers
+            rm -rf ~/.config/DeskLink ~/.config/rustdesk
             now=$(($(date +%s)*1000))
             hist="[{\"id\":\"184552907\",\"s\":$((now-600000)),\"d\":1440},{\"id\":\"612300457\",\"s\":$((now-5400000)),\"d\":480},{\"id\":\"377019842\",\"s\":$((now-90000000)),\"d\":2520},{\"id\":\"529640113\",\"s\":$((now-260000000)),\"d\":900}]"
-            printf "[options]\nlang = '%s'\ntheme = '%s'\ndesklink-history = '%s'\n" "$lang" "$theme" "$hist" > ~/.config/DeskLink/DeskLink_local.toml
-            i=0
-            for p in "184552907:Office-PC:Windows" "201774318:Reception:Windows" "377019842:Accounting-Server:Linux" \
-                     "529640113:Home-Laptop:Windows" "612300457:Warehouse-Tablet:Android" "743118260:Client-PC:Windows"; do
-              IFS=: read id host plat <<< "$p"
-              printf "password = []\nsize = [0, 0, 0, 0]\nsize_ft = [0, 0, 0, 0]\nsize_pf = [0, 0, 0, 0]\nview_style = ''\nscroll_style = ''\nimage_quality = ''\ncustom_image_quality = []\nshow_remote_cursor = false\nlock_after_session_end = false\nprivacy_mode = false\nport_forwards = []\ndirection = ''\n[info]\nusername = 'user'\nhostname = '%s'\nplatform = '%s'\n" "$host" "$plat" > ~/.config/DeskLink/peers/$id.toml
-              touch -d "-$i hours" ~/.config/DeskLink/peers/$id.toml; i=$((i+1))
+            for dir in ~/.config/DeskLink ~/.config/rustdesk; do
+              mkdir -p $dir/peers
+              for n in DeskLink rustdesk; do
+                printf "[options]\nlang = '%s'\ntheme = '%s'\ndesklink-history = '%s'\n" "$lang" "$theme" "$hist" > $dir/${n}_local.toml
+              done
+              i=0
+              for p in "184552907:Office-PC:Windows" "201774318:Reception:Windows" "377019842:Accounting-Server:Linux" \
+                       "529640113:Home-Laptop:Windows" "612300457:Warehouse-Tablet:Android" "743118260:Client-PC:Windows"; do
+                IFS=: read id host plat <<< "$p"
+                printf "[info]\nusername = 'user'\nhostname = '%s'\nplatform = '%s'\n" "$host" "$plat" > $dir/peers/$id.toml
+                touch -d "-$i hours" $dir/peers/$id.toml; i=$((i+1))
+              done
             done
           }
           shoot() { sleep 3; import -window root "shots/$1.png"; }
@@ -61,12 +66,13 @@ jobs:
             W=$(xdotool search --onlyvisible --name 'DeskLink' | head -1)
             [ -n "$W" ] && xdotool windowmove "$W" 0 0 windowsize "$W" 1280 800 && sleep 2
             shoot "$tag-1-home"
-            # rail sits on the right in Persian, on the left in English
+            # icon rail: right side in Persian, left in English; window title bar ~30 px
             if [ "$tag" = fa-dark ]; then X=1241; else X=39; fi
-            click $X 162; shoot "$tag-2-devices"
-            click $X 214; shoot "$tag-3-book"
-            click $X 266; shoot "$tag-4-history"
-            click $X 770; sleep 4; shoot "$tag-5-settings"
+            click $X 186; shoot "$tag-2-devices"
+            click $X 242; shoot "$tag-3-book"
+            click $X 298; shoot "$tag-4-history"
+            click $X 762; sleep 4; shoot "$tag-5-settings"
+            ls -R ~/.config | head -40
             pkill -u "$(id -u)" -f "$BIN" || true; sleep 3
           }
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
