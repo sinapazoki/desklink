@@ -1102,10 +1102,11 @@ class _DLServerDialogState extends State<_DLServerDialog> {
     final dark = _DL.dark(context);
     return Directionality(
       textDirection: _DL.fa ? TextDirection.rtl : TextDirection.ltr,
-      child: Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.all(24),
+      child: Center(
+        child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Material(
+        type: MaterialType.transparency,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
           child: ClipRRect(
@@ -1248,6 +1249,8 @@ class _DLServerDialogState extends State<_DLServerDialog> {
               ),
             ),
           ),
+        ),
+        ),
         ),
       ),
     );
