@@ -20,7 +20,7 @@ jobs:
     needs: build
     # Some upstream jobs (macOS/iOS signing, exotic targets) fail without RustDesk's own secrets.
     # Publish whatever Windows / Linux / Android files were built anyway.
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
