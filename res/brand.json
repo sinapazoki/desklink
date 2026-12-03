@@ -1,0 +1,17 @@
+{
+  "app-name": "DeskLink",
+  "default-settings": {
+    "lang": "fa",
+    "theme": "system"
+  },
+  "override-settings": {
+    "custom-rendezvous-server": "desk.task-manager.ir",
+    "relay-server": "desk.task-manager.ir",
+    "key": "8MOpzBglQj8J5hVIf1R2KRqJLrfFhyK1ERU0H0Dixgo=",
+    "api-server": "https://desk.task-manager.ir",
+    "allow-websocket": "N",
+    "enable-check-update": "N",
+    "allow-auto-update": "N",
+    "hide-server-settings": "Y"
+  }
+}
