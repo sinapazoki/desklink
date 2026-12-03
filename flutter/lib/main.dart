@@ -522,11 +522,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
                       data: MediaQuery.of(context).copyWith(
                         textScaler: TextScaler.linear(1.0),
                       ),
-                      child: child ?? Container(),
+                      child: _dlDirectionality(child), // DESKLINK-BRAND
                     ),
                   )
               : (context, child) {
                   child = _keepScaleBuilder(context, child);
+                  child = _dlDirectionality(child); // DESKLINK-BRAND
                   child = botToastBuilder(context, child);
                   if ((isDesktop && desktopType == DesktopType.main) ||
                       isWebDesktop) {
@@ -592,4 +593,16 @@ Widget keyListenerBuilder(BuildContext context, Widget? child) {
       }
     },
   );
+}
+
+// DESKLINK-BRAND: right-to-left layout when the app language is Persian.
+Widget _dlDirectionality(Widget? child) {
+  final c = child ?? Container();
+  if (isWeb || (isDesktop && desktopType != DesktopType.main)) return c;
+  final l = bind.mainGetLocalOption(key: 'lang');
+  final fa = l == 'fa' ||
+      ((l.isEmpty || l == 'default') &&
+          Platform.localeName.toLowerCase().startsWith('fa'));
+  return Directionality(
+      textDirection: fa ? TextDirection.rtl : TextDirection.ltr, child: c);
 }
