@@ -60,6 +60,16 @@ class Patcher:
         shutil.copyfile(src, dst)
         self.changed += 1
 
+    def append(self, rel, text):
+        """Append `text` once (skipped when it is already in the file)."""
+        p = self.path(rel)
+        cur = p.read_text(encoding="utf-8")
+        if text.strip() in cur:
+            self.skipped += 1
+            return
+        p.write_text(cur.rstrip("\n") + "\n" + text, encoding="utf-8")
+        self.changed += 1
+
 
 def argb(hex_rgb: str, alpha: str = "FF") -> str:
     return f"0x{alpha}{hex_rgb.lstrip('#').upper()}"
@@ -241,11 +251,15 @@ def patch_windows_install(p: Patcher):
               "        import_config = get_import_config(&exe),\n")
 
 
-def patch_desklink_ui(p: Patcher):
+def patch_desklink_ui(p: Patcher, b: dict):
     # New glass home screen, as a part file of the upstream home page so all its
     # logic (install cards, password, status) is reused; upstream layout stays reachable.
     p.copy(BRAND_DIR / "flutter" / "desklink_home.dart",
            "flutter/lib/desktop/pages/desklink_home.dart")
+    home = p.path("flutter/lib/desktop/pages/desklink_home.dart")
+    home.write_text(home.read_text(encoding="utf-8")
+                    .replace("__DESKLINK_HOST__", b["SERVER_HOST"])
+                    .replace("__DESKLINK_API__", b["API_URL"].rstrip("/")), encoding="utf-8")
     f = "flutter/lib/desktop/pages/desktop_home_page.dart"
     p.replace(f, "import '../widgets/button.dart';\n",
               "import '../widgets/button.dart';\n"
@@ -320,6 +334,37 @@ def patch_android_id(p: Patcher, b: dict):
               f'applicationId "{app_id}"')
 
 
+def patch_desklink_settings(p: Patcher):
+    # DeskLink About page, and right-to-left layout of the main window when the app
+    # language is Persian (settings included). Remote-session windows keep upstream layout.
+    p.copy(BRAND_DIR / "flutter" / "desklink_about.dart",
+           "flutter/lib/desktop/pages/desklink_about.dart")
+    f = "flutter/lib/desktop/pages/desktop_setting_page.dart"
+    p.replace(f, "import '../../common/widgets/login.dart';\n",
+              "import '../../common/widgets/login.dart';\n\npart 'desklink_about.dart'; // " + MARK + "\n",
+              done_if="part 'desklink_about.dart';")
+    p.replace(f, "class _AboutState extends State<_About> {\n  @override\n  Widget build(BuildContext context) {\n",
+              "class _AboutState extends State<_About> {\n  @override\n  Widget build(BuildContext context) {\n"
+              f"    if (_dlAboutEnabled) return const _DLAbout(); // {MARK}\n")
+    m = "flutter/lib/main.dart"
+    p.replace(m, "                  child = _keepScaleBuilder(context, child);\n",
+              "                  child = _keepScaleBuilder(context, child);\n"
+              f"                  child = _dlDirectionality(child); // {MARK}\n")
+    p.replace(m, "                      child: child ?? Container(),\n",
+              f"                      child: _dlDirectionality(child), // {MARK}\n")
+    p.append(m, "\n// " + MARK + ": right-to-left layout when the app language is Persian.\n"
+             "Widget _dlDirectionality(Widget? child) {\n"
+             "  final c = child ?? Container();\n"
+             "  if (isWeb || (isDesktop && desktopType != DesktopType.main)) return c;\n"
+             "  final l = bind.mainGetLocalOption(key: 'lang');\n"
+             "  final fa = l == 'fa' ||\n"
+             "      ((l.isEmpty || l == 'default') &&\n"
+             "          Platform.localeName.toLowerCase().startsWith('fa'));\n"
+             "  return Directionality(\n"
+             "      textDirection: fa ? TextDirection.rtl : TextDirection.ltr, child: c);\n"
+             "}\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -341,9 +386,10 @@ def main():
     patch_icons(p)
     patch_names(p, b)
     patch_windows_install(p)
-    patch_desklink_ui(p)
+    patch_desklink_ui(p, b)
     patch_desklink_update(p, b)
     patch_android_id(p, b)
+    patch_desklink_settings(p)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")

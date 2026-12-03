@@ -256,6 +256,8 @@ extension _DeskLinkHome on _DesktopHomePageState {
             ),
           ),
           if (!outgoingOnly) buildPresetPasswordWarning(),
+          const SizedBox(width: 10),
+          const _DLServerChip(),
         ]),
         const SizedBox(height: 12),
         Row(
@@ -771,6 +773,482 @@ class _DLUpdateBannerState extends State<_DLUpdateBanner> {
                   : _DL.t('به‌روزرسانی', 'Update')),
             ),
         ]),
+      ),
+    );
+  }
+}
+
+// ---- Server picker: DeskLink server or the user's own ID/relay server ----
+
+const _dlBrandHost = '__DESKLINK_HOST__';
+const _dlSelfhostCmd =
+    'curl -fsSL __DESKLINK_API__/update/selfhost/install.sh | sudo bash';
+const _dlServersKey = 'desklink-servers';
+
+class _DLServer {
+  final String name, host, key;
+  const _DLServer(this.name, this.host, this.key);
+  Map<String, String> toJson() => {'name': name, 'host': host, 'key': key};
+}
+
+List<_DLServer> _dlLoadServers() {
+  try {
+    final raw = bind.mainGetLocalOption(key: _dlServersKey);
+    if (raw.isEmpty) return [];
+    return (jsonDecode(raw) as List)
+        .map((e) => _DLServer('${e['name'] ?? ''}', '${e['host'] ?? ''}',
+            '${e['key'] ?? ''}'))
+        .where((e) => e.host.isNotEmpty)
+        .toList();
+  } catch (e) {
+    debugPrint('DeskLink servers: $e');
+    return [];
+  }
+}
+
+Future<void> _dlSaveServers(List<_DLServer> list) => bind.mainSetLocalOption(
+    key: _dlServersKey,
+    value: jsonEncode(list.map((e) => e.toJson()).toList()));
+
+/// Host currently used; '' means the built-in DeskLink server.
+String _dlActiveHost() {
+  final h = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
+  return h == _dlBrandHost ? '' : h;
+}
+
+Future<void> _dlUse(_DLServer? s) async {
+  await setServerConfig(
+      null,
+      null,
+      s == null
+          ? ServerConfig()
+          : ServerConfig(idServer: s.host, relayServer: s.host, key: s.key));
+}
+
+class _DLServerChip extends StatefulWidget {
+  const _DLServerChip();
+  @override
+  State<_DLServerChip> createState() => _DLServerChipState();
+}
+
+class _DLServerChipState extends State<_DLServerChip> {
+  @override
+  Widget build(BuildContext context) {
+    final host = _dlActiveHost();
+    String label = _DL.t('سرور DeskLink', 'DeskLink server');
+    if (host.isNotEmpty) {
+      final m = _dlLoadServers().where((e) => e.host == host);
+      label = m.isNotEmpty && m.first.name.isNotEmpty ? m.first.name : host;
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () async {
+        await showDialog(
+            context: context, builder: (_) => const _DLServerDialog());
+        if (mounted) setState(() {});
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: _DL.tile(context),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _DL.stroke(context)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.dns_rounded, size: 16, color: _DL.acc(context)),
+          const SizedBox(width: 7),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: _DL.sub(context))),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.expand_more_rounded, size: 16, color: _DL.mute(context)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DLServerDialog extends StatefulWidget {
+  const _DLServerDialog();
+  @override
+  State<_DLServerDialog> createState() => _DLServerDialogState();
+}
+
+class _DLServerDialogState extends State<_DLServerDialog> {
+  late List<_DLServer> _list = _dlLoadServers();
+  late String _active = _dlActiveHost();
+  final _name = TextEditingController();
+  final _host = TextEditingController();
+  final _key = TextEditingController();
+  bool _adding = false, _guide = false, _busy = false;
+  String _err = '';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _host.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _select(_DLServer? s) async {
+    setState(() => _busy = true);
+    await _dlUse(s);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _active = s?.host ?? '';
+    });
+  }
+
+  Future<void> _add() async {
+    final host = _host.text.trim().replaceAll(RegExp(r'^https?://'), '');
+    final key = _key.text.trim();
+    if (host.isEmpty || key.isEmpty) {
+      setState(() => _err = _DL.t('IP سرور و Key را وارد کنید.',
+          'Enter the server IP and Key.'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = '';
+    });
+    final bad = await bind.mainTestIfValidServer(
+        server: host, testWithProxy: true);
+    if (!mounted) return;
+    if (bad.isNotEmpty) {
+      setState(() {
+        _busy = false;
+        _err = translate(bad);
+      });
+      return;
+    }
+    final s = _DLServer(
+        _name.text.trim().isEmpty ? host : _name.text.trim(), host, key);
+    _list = [..._list.where((e) => e.host != host), s];
+    await _dlSaveServers(_list);
+    _name.clear();
+    _host.clear();
+    _key.clear();
+    _adding = false;
+    await _select(s);
+  }
+
+  Future<void> _remove(_DLServer s) async {
+    if (_active == s.host) await _select(null);
+    _list = _list.where((e) => e.host != s.host).toList();
+    await _dlSaveServers(_list);
+    if (mounted) setState(() {});
+  }
+
+  Widget _option(String title, String sub, bool on, VoidCallback onTap,
+      {VoidCallback? onDelete}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: _busy ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: on ? _DL.soft(context) : _DL.tile(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: on ? _DL.accent : _DL.stroke(context),
+                width: on ? 1.5 : 1),
+          ),
+          child: Row(children: [
+            Icon(on ? Icons.radio_button_checked : Icons.radio_button_off,
+                size: 20, color: on ? _DL.acc(context) : _DL.mute(context)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _DL.text(context))),
+                  Text(sub,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 12, color: _DL.mute(context))),
+                ],
+              ),
+            ),
+            if (onDelete != null)
+              IconButton(
+                tooltip: _DL.t('حذف', 'Remove'),
+                icon: Icon(Icons.delete_outline_rounded,
+                    size: 19, color: _DL.mute(context)),
+                onPressed: _busy ? null : onDelete,
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _field(TextEditingController c, String label, {String? hint}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: c,
+          style: TextStyle(fontSize: 14, color: _DL.text(context)),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            isDense: true,
+            filled: true,
+            fillColor: _DL.tile(context),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: _DL.stroke(context))),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: _DL.stroke(context))),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _DL.accent, width: 1.5)),
+          ),
+        ),
+      );
+
+  Widget _step(String n, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration:
+                BoxDecoration(color: _DL.soft(context), shape: BoxShape.circle),
+            child: Text(n,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: _DL.acc(context))),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                      fontSize: 13, height: 1.5, color: _DL.sub(context)))),
+        ]),
+      );
+
+  Widget _guideBox() {
+    return Container(
+      margin: const EdgeInsets.only(top: 4, bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _DL.tile(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _DL.stroke(context)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _step('1', _DL.t(
+            'یک سرور لینوکس (Ubuntu یا Debian) با IP ثابت تهیه کنید. ۱ هسته و ۱ گیگ رم کافی است.',
+            'Get a Linux server (Ubuntu or Debian) with a fixed IP. 1 CPU and 1 GB RAM is enough.')),
+        _step('2', _DL.t('با SSH و کاربر root وارد سرور شوید و این دستور را بزنید:',
+            'Log in to the server over SSH as root and run:')),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 10, left: 32, right: 32),
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            decoration: BoxDecoration(
+                color: const Color(0xFF0B1415),
+                borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              const Expanded(
+                child: SelectableText(_dlSelfhostCmd,
+                    style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
+                        color: Color(0xFF9FF2E8))),
+              ),
+              IconButton(
+                tooltip: _DL.t('کپی', 'Copy'),
+                icon: const Icon(Icons.copy_rounded,
+                    size: 17, color: Color(0xFF9FF2E8)),
+                onPressed: () {
+                  Clipboard.setData(const ClipboardData(text: _dlSelfhostCmd));
+                  showToast(translate('Copied'));
+                },
+              ),
+            ]),
+          ),
+        ),
+        _step('3', _DL.t(
+            'اگر فایروال سرویس‌دهنده (پنل ابری) فعال است، پورت‌های TCP 21115 تا 21119 و UDP 21116 را باز کنید. فایروال خود سرور را دستور بالا باز می‌کند.',
+            'If your provider has a cloud firewall, open TCP 21115-21119 and UDP 21116. The command above opens the server\'s own firewall.')),
+        _step('4', _DL.t(
+            'آخر کار، IP و Key سرور نمایش داده می‌شود. آن‌ها را در «افزودن سرور» همین صفحه وارد کنید.',
+            'At the end it prints the server IP and Key. Enter them under "Add server" on this page.')),
+        _step('5', _DL.t(
+            'روی همه‌ی دستگاه‌هایی که می‌خواهید به هم وصل شوند، همین سرور را انتخاب کنید.',
+            'Select this same server on every device that should connect to each other.')),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _DL.dark(context);
+    return Directionality(
+      textDirection: _DL.fa ? TextDirection.rtl : TextDirection.ltr,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: dark
+                      ? const Color(0xF00E1617)
+                      : const Color(0xF2F4F8F7),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: _DL.stroke(context)),
+                ),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(22),
+                  children: [
+                    Row(children: [
+                      Icon(Icons.dns_rounded, color: _DL.acc(context)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(_DL.t('انتخاب سرور', 'Choose server'),
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: _DL.text(context))),
+                      ),
+                      if (_busy)
+                        const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                      IconButton(
+                          icon: Icon(Icons.close_rounded,
+                              color: _DL.mute(context)),
+                          onPressed: () => Navigator.of(context).pop()),
+                    ]),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 14),
+                      child: Text(
+                          _DL.t(
+                              'دو دستگاه فقط وقتی به هم وصل می‌شوند که هر دو روی یک سرور باشند.',
+                              'Two devices can only connect when both use the same server.'),
+                          style: TextStyle(
+                              fontSize: 12.5, color: _DL.mute(context))),
+                    ),
+                    _option(
+                        _DL.t('سرور DeskLink', 'DeskLink server'),
+                        _DL.t('پیش‌فرض، بدون نیاز به تنظیم',
+                            'Default, nothing to set up'),
+                        _active.isEmpty,
+                        () => _select(null)),
+                    for (final s in _list)
+                      _option(s.name, s.host, _active == s.host,
+                          () => _select(s),
+                          onDelete: () => _remove(s)),
+                    if (_active.isNotEmpty &&
+                        !_list.any((e) => e.host == _active))
+                      _option(_active, _DL.t('تنظیم‌شده از تنظیمات شبکه',
+                          'Set in network settings'), true, () {}),
+                    const SizedBox(height: 6),
+                    if (!_adding)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(_DL.t('افزودن سرور شخصی',
+                              'Add your own server')),
+                          onPressed: () => setState(() => _adding = true),
+                        ),
+                      )
+                    else ...[
+                      _field(_name, _DL.t('نام (دلخواه)', 'Name (optional)'),
+                          hint: _DL.t('مثلاً سرور شرکت', 'e.g. Office server')),
+                      _field(_host, _DL.t('IP یا دامنه‌ی سرور', 'Server IP or domain'),
+                          hint: '203.0.113.10'),
+                      _field(_key, 'Key',
+                          hint: _DL.t('Key که بعد از نصب نمایش داده شد',
+                              'The Key shown after setup')),
+                      if (_err.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(_err,
+                              style: const TextStyle(
+                                  fontSize: 12.5, color: Colors.redAccent)),
+                        ),
+                      Row(children: [
+                        ElevatedButton(
+                          onPressed: _busy ? null : _add,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _DL.accent,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: Text(_DL.t('ذخیره و استفاده', 'Save and use')),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _adding = false;
+                            _err = '';
+                          }),
+                          child: Text(_DL.t('انصراف', 'Cancel')),
+                        ),
+                      ]),
+                    ],
+                    const SizedBox(height: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _guide = !_guide),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(children: [
+                          Icon(Icons.menu_book_rounded,
+                              size: 18, color: _DL.acc(context)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                                _DL.t('راهنمای ساخت سرور شخصی',
+                                    'How to set up your own server'),
+                                style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: _DL.acc(context))),
+                          ),
+                          Icon(
+                              _guide
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              color: _DL.mute(context)),
+                        ]),
+                      ),
+                    ),
+                    if (_guide) _guideBox(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

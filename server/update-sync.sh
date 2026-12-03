@@ -94,7 +94,7 @@ sync_now() {
     "$api/releases?per_page=10" -o "$tmp/releases.json" || die "cannot reach GitHub releases for $REPO"
 
   # Newest DeskLink release (tag vX.Y.Z-N) that has latest.json and an x86_64 exe.
-  python3 - "$tmp/releases.json" > "$tmp/pick" <<'PY' || { echo "no release with latest.json yet"; return 0; }
+  python3 - "$tmp/releases.json" > "$tmp/pick" <<'PY' || { echo "no release with latest.json yet"; mirror_selfhost; return 0; }
 import json, re, sys
 for r in json.load(open(sys.argv[1])):
     if r.get("draft") or not re.fullmatch(r"v[0-9.]+-[0-9]+", r.get("tag_name", "")):
@@ -121,7 +121,7 @@ PY
   [[ -n "${file:-}" && -n "${sha:-}" ]] || die "latest.json in the release is not valid"
 
   if [[ -f "$OUT/latest.json" ]] && cmp -s "$OUT/latest.json" "$tmp/latest.json" && [[ -f "$OUT/$file" ]]; then
-    echo "already up to date ($file)"; return 0
+    echo "already up to date ($file)"; mirror_selfhost; return 0
   fi
 
   echo "downloading $file"
@@ -133,6 +133,92 @@ PY
   # keep the current file and the one before it (clients mid-download)
   ls -1t "$OUT"/*.exe 2>/dev/null | tail -n +3 | xargs -r rm -f
   echo "published $file"
+  mirror_selfhost
+}
+
+# Mirror of rustdesk-server (hbbs/hbbr) + a one-line installer, so DeskLink users can
+# build their own server from inside Iran:
+#   curl -fsSL https://<domain>/update/selfhost/install.sh | sudo bash
+mirror_selfhost() {
+  local d="$OUT/selfhost" base tag
+  base=$(grep -m1 -oP 'server_name\s+\K[^; ]+' "$SITE" 2>/dev/null || true)
+  [[ -n "$base" ]] || { echo "selfhost: domain not found in $SITE"; return 0; }
+  mkdir -p "$d"
+  curl -fsSL --retry 2 -H "Accept: application/vnd.github+json" \
+    https://api.github.com/repos/rustdesk/rustdesk-server/releases/latest -o "$tmp/srv.json" \
+    || { echo "selfhost: cannot reach GitHub"; return 0; }
+  python3 - "$tmp/srv.json" > "$tmp/srv.list" <<'PY' || { echo "selfhost: no linux assets"; return 0; }
+import json, re, sys
+r = json.load(open(sys.argv[1]))
+out = [r["tag_name"]]
+for a in r.get("assets", []):
+    m = re.fullmatch(r"rustdesk-server-linux-(amd64|arm64v8)\.zip", a["name"])
+    if m:
+        out.append(f'{m.group(1)} {a["browser_download_url"]}')
+if len(out) < 2:
+    sys.exit(1)
+print("\n".join(out))
+PY
+  tag=$(head -1 "$tmp/srv.list")
+  if [[ "$(cat "$d/VERSION" 2>/dev/null)" != "$tag" ]]; then
+    tail -n +2 "$tmp/srv.list" | while read -r arch url; do
+      echo "selfhost: downloading $arch ($tag)"
+      curl -fsSL --retry 3 "$url" -o "$d/$arch.zip.part" && mv -f "$d/$arch.zip.part" "$d/$arch.zip"
+    done
+    echo "$tag" > "$d/VERSION"
+  fi
+  sed "s|__BASE__|https://$base/update/selfhost|" > "$d/install.sh.part" <<'SH'
+#!/usr/bin/env bash
+# DeskLink: your own ID/relay server (hbbs + hbbr) in one command.
+set -euo pipefail
+BASE="__BASE__"
+DIR=/opt/desklink-server
+[[ $EUID -eq 0 ]] || { echo "Run as root:  curl ... | sudo bash"; exit 1; }
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64v8 ;;
+  *) echo "Unsupported CPU: $(uname -m)"; exit 1 ;;
+esac
+if ! command -v unzip >/dev/null; then
+  if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq unzip
+  else dnf install -y -q unzip || yum install -y -q unzip; fi
+fi
+echo "==> Downloading DeskLink server ($ARCH)"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+curl -fSL --retry 3 "$BASE/$ARCH.zip" -o "$tmp/s.zip"
+unzip -q -o "$tmp/s.zip" -d "$tmp/x"
+mkdir -p "$DIR"
+for b in hbbs hbbr; do
+  f=$(find "$tmp/x" -type f -name "$b" | head -1)
+  [[ -n "$f" ]] || { echo "$b missing in package"; exit 1; }
+  install -m 0755 "$f" "$DIR/$b"
+done
+for b in hbbs hbbr; do
+  printf '[Unit]\nDescription=DeskLink %s\nAfter=network-online.target\n[Service]\nWorkingDirectory=%s\nExecStart=%s/%s\nRestart=always\nRestartSec=3\nLimitNOFILE=1000000\n[Install]\nWantedBy=multi-user.target\n' \
+    "$b" "$DIR" "$DIR" "$b" > "/etc/systemd/system/desklink-$b.service"
+done
+systemctl daemon-reload
+systemctl enable -q desklink-hbbs desklink-hbbr
+systemctl restart desklink-hbbs desklink-hbbr
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow 21115:21119/tcp >/dev/null; ufw allow 21116/udp >/dev/null
+fi
+if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+  firewall-cmd -q --permanent --add-port=21115-21119/tcp --add-port=21116/udp && firewall-cmd -q --reload
+fi
+for i in $(seq 1 20); do [[ -s $DIR/id_ed25519.pub ]] && break; sleep 1; done
+[[ -s $DIR/id_ed25519.pub ]] || { echo "Server did not start: journalctl -u desklink-hbbs"; exit 1; }
+IP=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+' || hostname -I | awk '{print $1}')
+echo
+echo "================ DeskLink server is ready ================"
+echo " Server IP : $IP"
+echo " Key       : $(cat "$DIR/id_ed25519.pub")"
+echo "=========================================================="
+echo "In DeskLink: tap the server button > Add your own server, then enter the IP and Key."
+echo "If your provider has a cloud firewall, open TCP 21115-21119 and UDP 21116."
+SH
+  mv -f "$d/install.sh.part" "$d/install.sh"; chmod 644 "$d/install.sh"
+  echo "selfhost: ready (https://$base/update/selfhost/install.sh)"
 }
 
 case "${1:-}" in
