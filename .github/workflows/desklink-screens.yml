@@ -72,6 +72,9 @@ jobs:
             click $X 242; shoot "$tag-3-book"
             click $X 298; shoot "$tag-4-history"
             click $X 762; sleep 4; shoot "$tag-5-settings"
+            if [ "$tag" = fa-dark ]; then SX=1194; else SX=86; fi
+            click $SX 182; shoot "$tag-6-security"
+            click $SX 362; sleep 2; shoot "$tag-7-about"
             ls -R ~/.config/desklink | head -40
             pkill -u "$(id -u)" -f "$BIN" || true; sleep 3
           }

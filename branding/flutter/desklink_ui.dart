@@ -761,3 +761,51 @@ void dlCopy(String text) {
   Clipboard.setData(ClipboardData(text: text));
   showToast(translate('Copied'));
 }
+
+/// 40x23 switch from the DeskLink design (knob moves to the end when on).
+class DLToggle extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  const DLToggle({super.key, required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return GestureDetector(
+      onTap: enabled ? () => onChanged!(!value) : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 40,
+          height: 23,
+          padding: const EdgeInsets.all(3.5),
+          decoration: BoxDecoration(
+            color: value ? DLC.accent : const Color(0x738090A0),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 150),
+            alignment: value
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                      color: Color(0x4D000000),
+                      blurRadius: 3,
+                      offset: Offset(0, 1))
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

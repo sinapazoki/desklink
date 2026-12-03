@@ -244,16 +244,8 @@ Widget _dlOptionRow(BuildContext context, String label, String key, RxBool ref,
                           : disabledTextColor(context, false))),
             ),
             if (trailing != null) trailing,
-            Switch(
-              value: ref.value,
-              onChanged: onChanged,
-              activeColor: Colors.white,
-              activeTrackColor: DLC.accent,
-              inactiveThumbColor: Colors.white,
-              inactiveTrackColor: const Color(0x738090A0),
-              trackOutlineColor:
-                  WidgetStateProperty.all(Colors.transparent),
-            ),
+            const SizedBox(width: 10),
+            DLToggle(value: ref.value, onChanged: onChanged),
           ])),
     ),
   );
