@@ -1,0 +1,82 @@
+# DeskLink - screenshots of a released Linux build (for design review): installs the
+# x86_64 .deb, seeds a few sample devices, runs the app on a virtual screen and captures
+# Home, Devices, History and Settings in Persian/dark and English/light.
+name: DeskLink - screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.5.3-6)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download .deb
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
+          ls -la deb
+
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool imagemagick dbus-x11 libgl1-mesa-dri fonts-noto-core >/dev/null
+          sudo apt-get install -y -qq ./deb/$(ls deb | grep -v unattended | head -1) >/dev/null || sudo apt-get -f install -y -qq >/dev/null
+          ls /usr/bin | grep -i desk || true
+
+      - name: Capture
+        run: |
+          set -x
+          BIN=$(ls /usr/bin | grep -i '^desklink$' | head -1); BIN=${BIN:-desklink}
+          mkdir -p shots
+          seed() {
+            local lang=$1 theme=$2
+            rm -rf ~/.config/DeskLink; mkdir -p ~/.config/DeskLink/peers
+            now=$(($(date +%s)*1000))
+            hist="[{\"id\":\"184552907\",\"s\":$((now-600000)),\"d\":1440},{\"id\":\"612300457\",\"s\":$((now-5400000)),\"d\":480},{\"id\":\"377019842\",\"s\":$((now-90000000)),\"d\":2520},{\"id\":\"529640113\",\"s\":$((now-260000000)),\"d\":900}]"
+            printf "[options]\nlang = '%s'\ntheme = '%s'\ndesklink-history = '%s'\n" "$lang" "$theme" "$hist" > ~/.config/DeskLink/DeskLink_local.toml
+            i=0
+            for p in "184552907:Office-PC:Windows" "201774318:Reception:Windows" "377019842:Accounting-Server:Linux" \
+                     "529640113:Home-Laptop:Windows" "612300457:Warehouse-Tablet:Android" "743118260:Client-PC:Windows"; do
+              IFS=: read id host plat <<< "$p"
+              printf "password = []\nsize = [0, 0, 0, 0]\nsize_ft = [0, 0, 0, 0]\nsize_pf = [0, 0, 0, 0]\nview_style = ''\nscroll_style = ''\nimage_quality = ''\ncustom_image_quality = []\nshow_remote_cursor = false\nlock_after_session_end = false\nprivacy_mode = false\nport_forwards = []\ndirection = ''\n[info]\nusername = 'user'\nhostname = '%s'\nplatform = '%s'\n" "$host" "$plat" > ~/.config/DeskLink/peers/$id.toml
+              touch -d "-$i hours" ~/.config/DeskLink/peers/$id.toml; i=$((i+1))
+            done
+          }
+          shoot() { sleep 3; import -window root "shots/$1.png"; }
+          click() { xdotool mousemove "$1" "$2" click 1; }
+          run_set() {
+            local tag=$1
+            ( $BIN >/tmp/app-$tag.log 2>&1 & )
+            sleep 25
+            W=$(xdotool search --onlyvisible --name 'DeskLink' | head -1)
+            [ -n "$W" ] && xdotool windowmove "$W" 0 0 windowsize "$W" 1280 800 && sleep 2
+            shoot "$tag-1-home"
+            # rail sits on the right in Persian, on the left in English
+            if [ "$tag" = fa-dark ]; then X=1241; else X=39; fi
+            click $X 162; shoot "$tag-2-devices"
+            click $X 214; shoot "$tag-3-book"
+            click $X 266; shoot "$tag-4-history"
+            click $X 770; sleep 4; shoot "$tag-5-settings"
+            pkill -f "$BIN" || true; sleep 3
+          }
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
+          sleep 3
+          eval $(dbus-launch --sh-syntax)
+          seed fa dark;  run_set fa-dark
+          seed en light; run_set en-light
+          ls -la shots
+          tail -n 30 /tmp/app-*.log || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desklink-screens
+          path: shots/
