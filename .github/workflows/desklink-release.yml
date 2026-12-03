@@ -33,12 +33,21 @@ jobs:
           APP=$(grep -E '^APP_NAME=' branding/brand.env | cut -d= -f2 | tr -d '\r" ')
           VER=$(grep -m1 -E '^version *=' Cargo.toml | cut -d'"' -f2)
           mkdir -p dl out
-          gh release download desklink-build -D dl \
-            -p '*.exe' -p '*.msi' -p '*.apk' -p '*.deb' -p '*.rpm' -p '*.AppImage' -p '*.flatpak' \
-            || { echo "::error::no build files found in release desklink-build"; exit 1; }
+          # Only files uploaded by this run (desklink-build keeps older uploads too).
+          START=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" -q .run_started_at)
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/desklink-build" \
+            -q ".assets[] | select(.updated_at >= \"${START}\") | .name" > fresh.txt
+          grep -E '\.(exe|msi|apk|deb|rpm|AppImage|flatpak)$' fresh.txt > want.txt || true
+          [ -s want.txt ] || { echo "::error::no build files from this run in release desklink-build"; exit 1; }
+          while read -r n; do gh release download desklink-build -D dl -p "$n"; done < want.txt
           for f in dl/*; do
             b=$(basename "$f")
             case "$b" in *sciter*|*.sig) continue ;; esac
+            # signed APKs replace the unsigned ones under the plain name
+            case "$b" in
+              *-signed.apk) b="${b%-signed.apk}.apk" ;;
+              *.apk) [ -f "dl/${b%.apk}-signed.apk" ] && continue ;;
+            esac
             cp "$f" "out/${APP}-${b#rustdesk-}"
           done
           ls out >/dev/null 2>&1 && [ -n "$(ls out)" ] || { echo "::error::nothing to publish"; exit 1; }
