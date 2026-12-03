@@ -264,6 +264,50 @@ def patch_desklink_ui(p: Patcher):
               "    return _buildBlock(\n")
 
 
+def build_id() -> int:
+    f = BRAND_DIR / "build_id"
+    s = f.read_text(encoding="utf-8").strip() if f.is_file() else "0"
+    if not s.isdigit():
+        sys.exit(f"[error] branding/build_id must be digits, got {s!r}")
+    return int(s)
+
+
+def patch_desklink_update(p: Patcher):
+    # Self-hosted in-app updates: a child module of upstream's updater (so it can reuse the
+    # verified download and the Windows "--update" install), plus two keys on the existing
+    # generic FFI calls, so no new bridge functions are needed.
+    src = (BRAND_DIR / "rust" / "desklink_update.rs").read_text(encoding="utf-8")
+    dst = p.root / "src" / "updater" / "desklink_update.rs"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(src.replace("__DESKLINK_BUILD__", str(build_id())), encoding="utf-8")
+    p.changed += 1
+    p.replace("src/updater.rs", "mod artifact;\nmod download;\n",
+              f"mod artifact;\nmod download;\npub mod desklink_update; // {MARK}\n")
+    f = "src/flutter_ffi.rs"
+    p.replace(f, "pub fn main_get_common(key: String) -> String {\n",
+              "pub fn main_get_common(key: String) -> String {\n"
+              f"    // {MARK}: in-app updates\n"
+              "    #[cfg(not(any(target_os = \"android\", target_os = \"ios\")))]\n"
+              "    if key == \"desklink-update-check\" {\n"
+              "        return crate::updater::desklink_update::check();\n"
+              "    }\n")
+    p.replace(f, "pub fn main_get_common_sync(key: String) -> SyncReturn<String> {\n",
+              "pub fn main_get_common_sync(key: String) -> SyncReturn<String> {\n"
+              f"    // {MARK}: in-app updates\n"
+              "    #[cfg(not(any(target_os = \"android\", target_os = \"ios\")))]\n"
+              "    if key == \"desklink-update-status\" {\n"
+              "        return SyncReturn(crate::updater::desklink_update::status());\n"
+              "    }\n")
+    p.replace(f, "pub fn main_set_common(_key: String, _value: String) {\n",
+              "pub fn main_set_common(_key: String, _value: String) {\n"
+              f"    // {MARK}: in-app updates\n"
+              "    #[cfg(not(any(target_os = \"android\", target_os = \"ios\")))]\n"
+              "    if _key == \"desklink-update-install\" {\n"
+              "        crate::updater::desklink_update::install();\n"
+              "        return;\n"
+              "    }\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -286,6 +330,7 @@ def main():
     patch_names(p, b)
     patch_windows_install(p)
     patch_desklink_ui(p)
+    patch_desklink_update(p)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")

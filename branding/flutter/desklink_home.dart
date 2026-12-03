@@ -266,6 +266,7 @@ extension _DeskLinkHome on _DesktopHomePageState {
             Expanded(flex: 115, child: _dlTarget(context)),
           ],
         ),
+        const _DLUpdateBanner(),
         Obx(() => buildHelpCards(stateGlobal.updateUrl.value)),
         const SizedBox(height: 18),
         Row(children: [
@@ -618,6 +619,158 @@ class _DLCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// In-app update from the DeskLink server (Windows, installed app only).
+class _DLUpdateBanner extends StatefulWidget {
+  const _DLUpdateBanner();
+  @override
+  State<_DLUpdateBanner> createState() => _DLUpdateBannerState();
+}
+
+class _DLUpdateBannerState extends State<_DLUpdateBanner> {
+  String _version = '';
+  String _notes = '';
+  String _status = '';
+  Timer? _check;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isWindows && bind.mainIsInstalled()) {
+      Future.delayed(const Duration(seconds: 5), _checkNow);
+      _check = Timer.periodic(const Duration(hours: 6), (_) => _checkNow());
+    }
+  }
+
+  @override
+  void dispose() {
+    _check?.cancel();
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkNow() async {
+    if (!mounted || _poll != null) return;
+    final r = await bind.mainGetCommon(key: 'desklink-update-check');
+    if (!mounted) return;
+    var v = '', n = '';
+    if (r.isNotEmpty) {
+      try {
+        final m = jsonDecode(r) as Map<String, dynamic>;
+        if (m['available'] == true) {
+          v = '${m['version'] ?? ''}';
+          n = '${m['notes'] ?? ''}';
+        }
+      } catch (e) {
+        debugPrint('DeskLink update check: $e');
+      }
+    }
+    setState(() {
+      _version = v;
+      _notes = n;
+    });
+  }
+
+  Future<void> _install() async {
+    setState(() => _status = 'downloading');
+    await bind.mainSetCommon(key: 'desklink-update-install', value: '');
+    if (!mounted) return;
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) {
+      final s = bind.mainGetCommonSync(key: 'desklink-update-status');
+      if (!mounted) return;
+      if (s.startsWith('error:') || s.isEmpty) {
+        _poll?.cancel();
+        _poll = null;
+      }
+      setState(() => _status = s);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_version.isEmpty) return const SizedBox.shrink();
+    final busy = _status == 'downloading' || _status == 'installing';
+    final failed = _status.startsWith('error:');
+    final String line;
+    if (_status == 'downloading') {
+      line = _DL.t('در حال دانلود نسخه‌ی جدید…', 'Downloading the new version…');
+    } else if (_status == 'installing') {
+      line = _DL.t('در حال نصب؛ برنامه چند لحظه بسته و دوباره باز می‌شود.',
+          'Installing; the app will close and reopen in a moment.');
+    } else if (failed) {
+      line = _DL.t('به‌روزرسانی انجام نشد. دوباره امتحان کنید.',
+          'Update failed. Please try again.');
+    } else {
+      line = _notes.isNotEmpty
+          ? _notes
+          : _DL.t('نسخه‌ی جدید آماده‌ی نصب است.', 'A new version is ready to install.');
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: _DLGlass(
+        strong: true,
+        border: _DL.accent.withOpacity(0.55),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration:
+                BoxDecoration(color: _DL.soft(context), shape: BoxShape.circle),
+            child: Icon(Icons.system_update_alt_rounded,
+                size: 20, color: _DL.acc(context)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                    _DL.t('به‌روزرسانی $_version', 'Update $_version'),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: _DL.text(context))),
+                const SizedBox(height: 2),
+                Text(line,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        color: failed ? Colors.redAccent : _DL.sub(context))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (busy)
+            const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4))
+          else
+            ElevatedButton(
+              onPressed: _install,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _DL.accent,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text(failed
+                  ? _DL.t('تلاش دوباره', 'Retry')
+                  : _DL.t('به‌روزرسانی', 'Update')),
+            ),
+        ]),
       ),
     );
   }

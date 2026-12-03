@@ -42,6 +42,21 @@ jobs:
             cp "$f" "out/${APP}-${b#rustdesk-}"
           done
           ls out >/dev/null 2>&1 && [ -n "$(ls out)" ] || { echo "::error::nothing to publish"; exit 1; }
+          # In-app update manifest (served by the DeskLink server from /update/)
+          BUILD=$(tr -dc '0-9' < branding/build_id 2>/dev/null || true)
+          EXE="out/${APP}-${VER}-x86_64.exe"
+          if [ -n "$BUILD" ] && [ -f "$EXE" ]; then
+            python3 - "$EXE" "$BUILD" "${VER}-${GITHUB_RUN_NUMBER}" "$APP" > out/latest.json <<'PY'
+          import hashlib, json, os, sys
+          exe, build, version, app = sys.argv[1:]
+          h = hashlib.sha256(open(exe, "rb").read()).hexdigest()
+          print(json.dumps({"build": int(build), "version": version,
+                            "file": f"{app}-{build}-x86_64.exe",
+                            "size": os.path.getsize(exe), "sha256": h, "notes": ""}))
+          PY
+          else
+            echo "::warning::no build_id or x86_64 exe; latest.json not made (in-app update skipped)"
+          fi
           (cd out && sha256sum * > SHA256SUMS.txt)
           TAG="v${VER}-${GITHUB_RUN_NUMBER}"
           {
