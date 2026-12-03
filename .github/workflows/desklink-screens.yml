@@ -40,12 +40,12 @@ jobs:
           mkdir -p shots
           seed() {
             local lang=$1 theme=$2
-            rm -rf ~/.config/DeskLink ~/.config/rustdesk
+            rm -rf ~/.config/DeskLink ~/.config/rustdesk ~/.config/desklink
             now=$(($(date +%s)*1000))
             hist="[{\"id\":\"184552907\",\"s\":$((now-600000)),\"d\":1440},{\"id\":\"612300457\",\"s\":$((now-5400000)),\"d\":480},{\"id\":\"377019842\",\"s\":$((now-90000000)),\"d\":2520},{\"id\":\"529640113\",\"s\":$((now-260000000)),\"d\":900}]"
-            for dir in ~/.config/DeskLink ~/.config/rustdesk; do
+            for dir in ~/.config/desklink ~/.config/DeskLink ~/.config/rustdesk; do
               mkdir -p $dir/peers
-              for n in DeskLink rustdesk; do
+              for n in DeskLink desklink rustdesk; do
                 printf "[options]\nlang = '%s'\ntheme = '%s'\ndesklink-history = '%s'\n" "$lang" "$theme" "$hist" > $dir/${n}_local.toml
               done
               i=0
@@ -72,7 +72,7 @@ jobs:
             click $X 242; shoot "$tag-3-book"
             click $X 298; shoot "$tag-4-history"
             click $X 762; sleep 4; shoot "$tag-5-settings"
-            ls -R ~/.config | head -40
+            ls -R ~/.config/desklink | head -40
             pkill -u "$(id -u)" -f "$BIN" || true; sleep 3
           }
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
