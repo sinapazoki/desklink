@@ -1,5 +1,6 @@
 mod artifact;
 mod download;
+pub mod desklink_update; // DESKLINK-BRAND
 
 use crate::common::do_check_software_update;
 use artifact::verified_update_artifact_from_release_page_url;
