@@ -38,7 +38,7 @@ jobs:
           gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
           if [ -n "${{ inputs.apk_run }}" ]; then
             gh run download "${{ inputs.apk_run }}" -R "${{ github.repository }}" -p '*x86_64*apk*' -D apk || true
-            find apk -name '*.apk' | head -1 | xargs -I{} cp {} app.apk
+            find apk -type f -name '*.apk' | head -1 | xargs -I{} cp {} app.apk
           fi
           [ -f app.apk ] || gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.apk' -O app.apk
           ls -la deb app.apk
