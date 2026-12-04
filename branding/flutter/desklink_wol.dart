@@ -832,9 +832,16 @@ class _DLWolSettingsState extends State<DLWolSettings> {
     ));
     return Directionality(
       textDirection: dlDir,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cards),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(22, 18, 26, 4),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: cards),
+          ),
+        ),
       ),
     );
   }
