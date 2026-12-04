@@ -1517,9 +1517,11 @@ class _DLShareWarningState extends State<_DLShareWarning> {
         );
     return Directionality(
       textDirection: dlDir,
-      child: Dialog(
-        backgroundColor: DLC.bg(context),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Material(
+        color: DLC.bg(context),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
             side: BorderSide(color: DLC.stroke(context))),
@@ -1612,6 +1614,8 @@ class _DLShareWarningState extends State<_DLShareWarning> {
               ),
             ]),
           ]),
+        ),
+      ),
         ),
       ),
     );
