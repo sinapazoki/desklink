@@ -13,6 +13,7 @@ import 'package:flutter_hbb/common/widgets/desklink_ui.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
+import 'package:get/get.dart';
 import 'package:settings_ui/settings_ui.dart';
 
 import 'pages/home_page.dart';
