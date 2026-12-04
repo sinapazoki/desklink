@@ -256,6 +256,24 @@ Future<void> _dlShrink(List<String> paths) async {
   }
 }
 
+/// Android: show the whole remote screen, fitted and centered, when a session starts.
+void dlMobileFit(FFI ffi) {
+  if (!isMobile) return;
+  () async {
+    try {
+      await bind.sessionSetViewStyle(
+          sessionId: ffi.sessionId, value: kRemoteViewStyleAdaptive);
+      await ffi.canvasModel.updateViewStyle();
+      showToast(
+          dlT('یک انگشت: حرکت ماوس · ضربه: کلیک · دو انگشت: زوم و جابه‌جایی',
+              'One finger: move mouse · Tap: click · Two fingers: zoom and pan'),
+          timeout: const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('DeskLink fit: $e');
+    }
+  }();
+}
+
 // ---------------------------------------------------------------- history
 
 const _dlHistoryKey = 'desklink-history';

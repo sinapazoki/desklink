@@ -349,7 +349,7 @@ def patch_desklink_settings(p: Patcher, b: dict):
     f = "flutter/lib/desktop/pages/desktop_setting_page.dart"
     p.replace(f, "import '../../common/widgets/login.dart';\n",
               "import '../../common/widgets/login.dart';\nimport '../../common/widgets/desklink_ui.dart';\n"
-              "import '../../common/formatter/id_formatter.dart';\nimport 'dart:ui' as ui;\n\npart 'desklink_about.dart'; // " + MARK + "\n",
+              "import '../../common/formatter/id_formatter.dart';\nimport '../widgets/tabbar_widget.dart';\nimport 'dart:ui' as ui;\n\npart 'desklink_about.dart'; // " + MARK + "\n",
               done_if="part 'desklink_about.dart';")
     p.copy(BRAND_DIR / "flutter" / "desklink_settings.dart",
            "flutter/lib/desktop/pages/desklink_settings.dart")
@@ -434,7 +434,7 @@ def patch_desklink_peers(p: Patcher):
     p.replace(f, "      connType = ConnType.defaultConn;\n      canvasModel.id = id;\n",
               "      connType = ConnType.defaultConn;\n      canvasModel.id = id;\n"
               f"      dlSessionStarted(id); // {MARK}\n"
-              f"      imageModel.addCallbackOnFirstImage((_) => dlScheduleThumb(this, id)); // {MARK}\n")
+              f"      imageModel.addCallbackOnFirstImage((_) {{ dlScheduleThumb(this, id); dlMobileFit(this); }}); // {MARK}\n")
     p.replace(f, "  Future<void> close({bool closeSession = true}) async {\n    closed = true;\n",
               "  Future<void> close({bool closeSession = true}) async {\n    closed = true;\n"
               f"    if (connType == ConnType.defaultConn) dlSessionEnded(imageModel.id); // {MARK}\n")
@@ -469,7 +469,7 @@ def patch_desklink_toolbar(p: Patcher):
     p.replace(f, "  Widget _buildToolbar(\n      BuildContext context, _ToolbarEdge edge, bool isHorizontal) {\n"
                  "    final List<Widget> toolbarItems = [];\n    toolbarItems.add(_PinMenu(state: widget.state));\n",
               "  Widget _buildToolbar(\n      BuildContext context, _ToolbarEdge edge, bool isHorizontal) {\n"
-              f"    _dlLabels = isHorizontal; // {MARK}\n"
+              f"    _dlLabels = false; // {MARK}: icons only, names in tooltips\n"
               "    final List<Widget> toolbarItems = [];\n    toolbarItems.add(_PinMenu(state: widget.state));\n"
               f"    if (isHorizontal) toolbarItems.add(_DLSessionInfo(id: widget.id, ffi: widget.ffi)); // {MARK}\n")
     p.replace(f, "    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));",
@@ -481,6 +481,12 @@ def patch_desklink_toolbar(p: Patcher):
               f"      color: Colors.transparent, // {MARK}\n      child: SingleChildScrollView(\n        scrollDirection: innerAxis,")
     p.replace(f, "    );\n    final handle = _buildDraggableCollapse(context, edge, isHorizontal);",
               f"    )); // {MARK}\n    final handle = _buildDraggableCollapse(context, edge, isHorizontal);")
+    p.replace(f, "              color: display.value == i ? activeBgColor : Colors.white,\n",
+              f"              color: display.value == i ? const Color(0xFF14A89B) : const Color(0x26FFFFFF), // {MARK}\n")
+    p.replace(f, "                color: display.value == i\n                    ? activeTextColor\n                    : _ToolbarTheme.inactiveColor,\n",
+              f"                color: display.value == i // {MARK}\n                    ? Colors.white\n                    : const Color(0xFFAEBBBB),\n")
+    p.replace(f, "          color: i == curDisplay\n              ? _ToolbarTheme.blueColor\n              : _ToolbarTheme.inactiveColor,\n",
+              f"          color: i == curDisplay // {MARK}\n              ? const Color(0xFF14A89B)\n              : const Color(0xFF5A6668),\n")
     p.replace(f, "    button = Tooltip(\n      message: translate(widget.tooltip),\n      child: button,\n    );\n    if (widget.topLevel) {\n",
               "    button = Tooltip(\n      message: translate(widget.tooltip),\n      child: button,\n    );\n"
               f"    if (widget.topLevel) button = _dlLabeled(button, widget.tooltip); // {MARK}\n"
@@ -515,7 +521,15 @@ def patch_desklink_cm(p: Patcher):
               "        border: _dlCm ? Border.all(color: DLC.stroke(context)) : null,\n"
               "        boxShadow: [\n          BoxShadow(\n            color: Colors.black.withOpacity(_dlCm ? 0.0 : 0.2),")
     p.replace(f, "      width: double.infinity,\n      height: 160.0,",
-              f"      width: double.infinity,\n      height: _dlCm ? 196.0 : 160.0, // {MARK}")
+              f"      width: double.infinity,\n      height: _dlCm ? 262.0 : 160.0, // {MARK}")
+    p.replace(f, "              crossAxisCount: crossAxisCount,\n              padding: EdgeInsets.symmetric(horizontal: spacing),\n              mainAxisSpacing: spacing,\n",
+              f"              crossAxisCount: _dlCm ? 1 : crossAxisCount, // {MARK}\n"
+              "              childAspectRatio: _dlCm ? 7.0 : 1.0,\n"
+              "              padding: EdgeInsets.symmetric(horizontal: spacing),\n"
+              "              mainAxisSpacing: _dlCm ? 0 : spacing,\n")
+    p.replace(f, "            translate(\"Permissions\"),\n            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),\n",
+              "            translate(\"Permissions\"),\n"
+              f"            style: TextStyle(fontSize: _dlCm ? 13 : 16, fontWeight: FontWeight.bold), // {MARK}\n")
     p.replace(f, "    final btn = Container(\n      height: 28,",
               f"    final btn = Container(\n      height: _dlCm ? 44 : 28, // {MARK}")
     p.replace(f, "      textWidget = Expanded(\n        child: Text(\n          translate(text),\n          style: TextStyle(color: textColor),",
@@ -530,7 +544,8 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     # cards and settings colors). Other platforms keep upstream's mobile UI.
     dst = p.root / "flutter/lib/mobile/desklink_mobile.dart"
     dst.write_text((BRAND_DIR / "flutter" / "desklink_mobile.dart").read_text(encoding="utf-8")
-                   .replace("__DESKLINK_HOST__", b["SERVER_HOST"]), encoding="utf-8")
+                   .replace("__DESKLINK_HOST__", b["SERVER_HOST"])
+                   .replace("__DESKLINK_API__", b["API_URL"].rstrip("/")), encoding="utf-8")
     p.changed += 1
     f = "flutter/lib/mobile/pages/home_page.dart"
     p.replace(f, "import 'connection_page.dart';\n",
@@ -538,6 +553,7 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     p.replace(f, "    if (!bind.isIncomingOnly()) {\n      _pages.add(ConnectionPage(\n        appBarActions: [],\n      ));\n    }\n",
               f"    if (!bind.isIncomingOnly() && dlMobileOn && isAndroid) {{ // {MARK}\n"
               "      _pages.addAll([DLMobileConnectPage(), DLMobileDevicesPage()]);\n"
+              "      dlOpenChat = () => _dlTap(_chatPageTabIndex);\n"
               "    } else if (!bind.isIncomingOnly()) {\n      _pages.add(ConnectionPage(\n        appBarActions: [],\n      ));\n    }\n")
     p.replace(f, "        child: Scaffold(\n          // backgroundColor: MyTheme.grayBg,\n",
               f"        child: dlMobileOn && isAndroid // {MARK}\n"
@@ -606,6 +622,24 @@ def patch_desklink_mobile(p: Patcher, b: dict):
               "      sections: [")
 
 
+def patch_desklink_install(p: Patcher):
+    # First-run install screen in the DeskLink style; install logic unchanged.
+    p.copy(BRAND_DIR / "flutter" / "desklink_install.dart",
+           "flutter/lib/desktop/pages/desklink_install.dart")
+    f = "flutter/lib/desktop/pages/install_page.dart"
+    p.replace(f, "import 'package:window_manager/window_manager.dart';\n",
+              "import 'package:window_manager/window_manager.dart';\n"
+              "import 'package:flutter_hbb/common/widgets/desklink_ui.dart';\n"
+              f"import 'dart:ui' as ui;\n\npart 'desklink_install.dart'; // {MARK}\n",
+              done_if="part 'desklink_install.dart';")
+    p.replace(f, "  Widget build(BuildContext context) {\n    final double em = 13;\n",
+              "  Widget build(BuildContext context) {\n"
+              f"    if (_dlInstallOn) return _dlInstallBody(context); // {MARK}\n"
+              "    final double em = 13;\n")
+    p.replace(f, "            backgroundColor: Theme.of(context).colorScheme.background,\n            body: DesktopTab(controller: tabController)),",
+              f"            backgroundColor: DLC.bg(context), // {MARK}\n            body: DesktopTab(controller: tabController)),")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -635,6 +669,7 @@ def main():
     patch_desklink_toolbar(p)
     patch_desklink_cm(p)
     patch_desklink_mobile(p, b)
+    patch_desklink_install(p)
     print(f"[ok] {b['APP_NAME']} branding applied to {root} "
           f"({p.changed} changes, {p.skipped} already applied)")
     print(f"     server={b['SERVER_HOST']}  api={b['API_URL']}  websocket={b['USE_WEBSOCKET']}")

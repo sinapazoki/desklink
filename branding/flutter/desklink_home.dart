@@ -1090,8 +1090,8 @@ class _DLServerDialogState extends State<_DLServerDialog> {
             'آخر کار، IP و Key سرور نمایش داده می‌شود. آن‌ها را در «افزودن سرور» همین صفحه وارد کنید.',
             'At the end it prints the server IP and Key. Enter them under "Add server" on this page.')),
         _step('5', _DL.t(
-            'روی همه‌ی دستگاه‌هایی که می‌خواهید به هم وصل شوند، همین سرور را انتخاب کنید.',
-            'Select this same server on every device that should connect to each other.')),
+            'روی هر دستگاه دیگری که می‌خواهید به آن وصل شوید یا از آن به شما وصل شوند، همین کار را بکنید: DeskLink را باز کنید، «افزودن سرور شخصی» را بزنید و همین IP و Key را وارد کنید.',
+            'Do the same on every other device that should connect: open DeskLink, choose "Add your own server" and enter the same IP and Key.')),
       ]),
     );
   }
@@ -1148,8 +1148,8 @@ class _DLServerDialogState extends State<_DLServerDialog> {
                       padding: const EdgeInsets.only(top: 4, bottom: 14),
                       child: Text(
                           _DL.t(
-                              'دو دستگاه فقط وقتی به هم وصل می‌شوند که هر دو روی یک سرور باشند.',
-                              'Two devices can only connect when both use the same server.'),
+                              'دو دستگاه فقط وقتی به هم وصل می‌شوند که هر دو همین سرور (همین IP و Key) را انتخاب کرده باشند.',
+                              'Two devices connect only when both use the same server (same IP and Key).'),
                           style: TextStyle(
                               fontSize: 12.5, color: _DL.mute(context))),
                     ),

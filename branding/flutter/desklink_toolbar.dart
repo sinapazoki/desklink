@@ -82,17 +82,12 @@ class _DLSessionInfoState extends State<_DLSessionInfo> {
         : host.isNotEmpty
             ? host
             : widget.id;
-    final q = widget.ffi.qualityMonitorModel.data;
     final e = DateTime.now().difference(_start);
     String two(int v) => v.toString().padLeft(2, '0');
     final time = e.inHours > 0
         ? '${e.inHours}:${two(e.inMinutes % 60)}:${two(e.inSeconds % 60)}'
         : '${two(e.inMinutes)}:${two(e.inSeconds % 60)}';
-    final parts = [
-      if ((q.delay ?? '').isNotEmpty) '${q.delay}',
-      if ((q.fps ?? '').isNotEmpty) '${q.fps} fps',
-      time,
-    ];
+    final parts = [time];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: Row(mainAxisSize: MainAxisSize.min, children: [

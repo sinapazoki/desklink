@@ -108,7 +108,10 @@ extension _DLSettingsShell on _DesktopSettingPageState {
                         padding: const EdgeInsets.all(8),
                         child: ListView(
                           shrinkWrap: true,
-                          children: [for (final t in tabs) _dlTabItem(t)],
+                          children: [
+                            _dlHomeItem(),
+                            for (final t in tabs) _dlTabItem(t),
+                          ],
                         ),
                       ),
                     ),
@@ -125,6 +128,41 @@ extension _DLSettingsShell on _DesktopSettingPageState {
             ),
           ]),
         ]),
+      ),
+    );
+  }
+
+  Widget _dlHomeItem() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          try {
+            Get.find<DesktopTabController>().jumpTo(0);
+          } catch (e) {
+            debugPrint('DeskLink home: $e');
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            color: DLC.tile(context),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: DLC.stroke(context)),
+          ),
+          child: Row(children: [
+            Icon(Icons.home_outlined, size: 19, color: DLC.acc(context)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(dlT('بازگشت به صفحه‌ی اصلی', 'Back to home'),
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: DLC.acc(context))),
+            ),
+          ]),
+        ),
       ),
     );
   }
