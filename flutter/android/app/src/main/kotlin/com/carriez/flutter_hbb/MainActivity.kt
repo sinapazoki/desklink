@@ -668,6 +668,24 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "dl_install_apk" -> { // DESKLINK-BRAND
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:$packageName")))
+                            result.success(false)
+                        } else {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "$packageName.dlfiles", java.io.File(call.arguments as String))
+                            startActivity(Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        }
+                    } catch (e: Exception) {
+                        result.error("-1", e.toString(), null)
+                    }
+                }
                 "on_voice_call_started" -> {
                     onVoiceCallStarted()
                 }

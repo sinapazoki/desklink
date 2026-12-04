@@ -2763,6 +2763,11 @@ pub fn main_get_printer_names() -> SyncReturn<String> {
 }
 
 pub fn main_get_common(key: String) -> String {
+    // DESKLINK-BRAND: in-app updates
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if key == "desklink-update-check" {
+        return crate::updater::desklink_update::check();
+    }
     if key == "is-printer-installed" {
         #[cfg(target_os = "windows")]
         {
@@ -2832,6 +2837,11 @@ pub fn main_get_common(key: String) -> String {
 }
 
 pub fn main_get_common_sync(key: String) -> SyncReturn<String> {
+    // DESKLINK-BRAND: in-app updates
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if key == "desklink-update-status" {
+        return SyncReturn(crate::updater::desklink_update::status());
+    }
     if let Some(args) = key.strip_prefix("resolve-api-server:") {
         let response = match serde_json::from_str::<(String, String)>(args) {
             Ok((api, custom)) => serde_json::json!({"url": crate::get_api_server(api, custom)}),
@@ -2872,6 +2882,12 @@ fn verified_update_artifact_for_release_page_url(
 }
 
 pub fn main_set_common(_key: String, _value: String) {
+    // DESKLINK-BRAND: in-app updates
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if _key == "desklink-update-install" {
+        crate::updater::desklink_update::install();
+        return;
+    }
     #[cfg(target_os = "windows")]
     if _key == "install-printer" && crate::platform::is_win_10_or_greater() {
         std::thread::spawn(move || {
