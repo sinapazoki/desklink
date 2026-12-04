@@ -96,9 +96,11 @@ sync_now() {
   # Newest DeskLink release (tag vX.Y.Z-N) that has latest.json and an x86_64 exe.
   python3 - "$tmp/releases.json" > "$tmp/pick" <<'PY' || { echo "no release with latest.json yet"; mirror_selfhost; return 0; }
 import json, re, sys
-for r in json.load(open(sys.argv[1])):
-    if r.get("draft") or not re.fullmatch(r"v[0-9.]+-[0-9]+", r.get("tag_name", "")):
-        continue
+# GitHub lists tags as text ("-9" before "-12"), so order by the build number ourselves.
+rels = [r for r in json.load(open(sys.argv[1]))
+        if not r.get("draft") and re.fullmatch(r"v[0-9.]+-[0-9]+", r.get("tag_name", ""))]
+rels.sort(key=lambda r: int(r["tag_name"].rsplit("-", 1)[1]), reverse=True)
+for r in rels:
     a = {x["name"]: x["url"] for x in r.get("assets", [])}
     exe = [n for n in a if n.endswith("-x86_64.exe") and "sciter" not in n]
     if "latest.json" in a and exe:
