@@ -91,7 +91,7 @@ sync_now() {
   local api="https://api.github.com/repos/$REPO"
 
   curl -fsSL --retry 3 "${auth[@]}" -H "Accept: application/vnd.github+json" \
-    "$api/releases?per_page=10" -o "$tmp/releases.json" || die "cannot reach GitHub releases for $REPO"
+    "$api/releases?per_page=100" -o "$tmp/releases.json" || die "cannot reach GitHub releases for $REPO"
 
   # Newest DeskLink release (tag vX.Y.Z-N) that has latest.json and an x86_64 exe.
   python3 - "$tmp/releases.json" > "$tmp/pick" <<'PY' || { echo "no release with latest.json yet"; mirror_selfhost; return 0; }
