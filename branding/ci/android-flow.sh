@@ -80,6 +80,7 @@ DISPLAY=:99 import -window root shots/d10-desktop-incoming.png || true
 DISPLAY=:99 xdotool search --name '' getwindowname %@ 2>/dev/null | sort -u | head -20 > shots/d10-windows.txt || true
 tapclass android.widget.EditText && { adb shell input text "$PW"; sleep 1; adb shell input keyevent 66; }
 shot password 4
+tapt 'متوجه شدم' 'Got it' 'GOT IT' && sleep 1
 tapt 'تأیید' 'OK'; shot remote-3s 3
 shot remote-8s 5
 shot remote-15s 7
