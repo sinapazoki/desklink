@@ -107,3 +107,5 @@ done
 shot sharing 3
 
 adb logcat -d > shots/logcat.txt 2>/dev/null || true
+adb shell "find /data/user/0/ir.desklink.app /storage/emulated/0/Android/data/ir.desklink.app -name '*.log' 2>/dev/null" > shots/applogs.txt
+for f in $(cat shots/applogs.txt | tr -d '\r'); do echo "=== $f"; adb shell "tail -300 '$f'"; done > shots/app-rust.log 2>&1 || true
