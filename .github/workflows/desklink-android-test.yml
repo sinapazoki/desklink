@@ -52,25 +52,21 @@ jobs:
           # a recognisable desktop: a terminal-like window with large text
           setsid nohup xterm -geometry 120x40+100+100 -fa Monospace -fs 14 -e "watch -n1 date" >/dev/null 2>&1 &
           sudo systemctl stop desklink rustdesk 2>/dev/null || true
-          for d in /root/.config/desklink /root/.config/DeskLink /root/.config/rustdesk; do
-            sudo mkdir -p $d
+          # The peer runs as the normal user (screen capture of the virtual display works there).
+          # Password: written in plain text, which the app accepts and encrypts on first save.
+          PW="DlTest$RANDOM$RANDOM"
+          for d in ~/.config/desklink ~/.config/DeskLink ~/.config/rustdesk; do
+            mkdir -p $d
             for n in DeskLink desklink rustdesk; do
-              printf "[options]\ndirect-server = 'Y'\n" | sudo tee $d/${n}2.toml >/dev/null
+              printf "password = '%s'\n" "$PW" > $d/${n}.toml
+              printf "[options]\ndirect-server = 'Y'\nverification-method = 'use-permanent-password'\napprove-mode = 'password'\n" > $d/${n}2.toml
             done
           done
-          echo "server reachability:"; curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://panel.desklink.ir/ || true
-          # the peer runs as root (setting a password needs an installed, privileged instance)
-          sudo env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 setsid nohup dbus-launch $BIN --server > server.log 2>&1 &
+          setsid nohup dbus-launch $BIN --server > server.log 2>&1 &
           sleep 10
-          sudo env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 setsid nohup dbus-launch $BIN > gui.log 2>&1 &
+          setsid nohup dbus-launch $BIN > gui.log 2>&1 &
           sleep 15
-          PW="DlTest$RANDOM$RANDOM"
-          sudo $BIN --password "$PW" 2>&1 | tail -2
-          sudo $BIN --option direct-server Y 2>&1 | tail -2
-          sleep 5
-          sudo ss -ltnp | grep -E "2111[0-9]" || true
-          ID=$(sudo $BIN --get-id 2>/dev/null | tail -1 | tr -dc 0-9)
-          echo "desktop id: $ID"
+          ss -ltnp | grep -E "2111[0-9]" || true
           echo "PEER_ID=10.0.2.2" >> $GITHUB_ENV   # direct IP: the emulator reaches this runner as 10.0.2.2
           echo "PEER_PW=$PW" >> $GITHUB_ENV
           mkdir -p shots; import -window root shots/d00-desktop.png
@@ -105,6 +101,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp server.log gui.log shots/ 2>/dev/null || true
+          cat ~/.local/share/logs/*/server/*.log 2>/dev/null | tail -300 > shots/rd-server.log || true
+          cat ~/.config/desklink/*.toml > shots/rd-config.txt 2>/dev/null || true
           zip -qr shots.zip shots
           gh release view desklink-android-shots -R "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create desklink-android-shots -R "${{ github.repository }}" --prerelease \
