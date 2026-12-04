@@ -15,6 +15,7 @@ import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import '../../utils/android_documents.dart';
 import 'home_page.dart';
+import '../desklink_mobile.dart'; // DESKLINK-BRAND
 
 class ServerPage extends StatefulWidget implements PageShape {
   @override
@@ -211,7 +212,7 @@ class _ServerPageState extends State<ServerPage> {
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
                         buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
+                        gFFI.serverModel.isStart || dlMobileOn // DESKLINK-BRAND
                             ? ServerInfo()
                             : ServiceNotRunningNotification(),
                         const ConnectionManager(),
@@ -464,6 +465,17 @@ class ServerInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
+    if (dlMobileOn) { // DESKLINK-BRAND
+      return dlServerInfoCard(context, serverModel, onToggle: () {
+        if (!serverModel.mediaOk &&
+            gFFI.userModel.userName.value.isEmpty &&
+            bind.mainGetLocalOption(key: 'show-scam-warning') != 'N') {
+          showScamWarning(context, serverModel);
+        } else {
+          serverModel.toggleService();
+        }
+      });
+    }
 
     const Color colorPositive = Colors.green;
     const Color colorNegative = Colors.red;
@@ -706,6 +718,7 @@ class PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (dlMobileOn) return dlSwitchRow(context, name, isOk, onPressed, enabled); // DESKLINK-BRAND
     return SwitchListTile(
         visualDensity: VisualDensity.compact,
         contentPadding: EdgeInsets.all(0),
@@ -863,6 +876,7 @@ class PaddingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (dlMobileOn) return dlPaddingCard(context, title, child); // DESKLINK-BRAND
     final children = [child];
     if (title != null) {
       children.insert(
