@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/desklink_ui.dart';
+export 'package:flutter_hbb/common/widgets/desklink_wol.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -325,7 +326,10 @@ class _DLPeerRow extends StatelessWidget {
               icon: Icon(Icons.more_vert_rounded,
                   size: 20, color: DLC.mute(context)),
             ),
-            InkWell(
+            dlWolRowButton(
+                context,
+                p,
+                InkWell(
               borderRadius: BorderRadius.circular(11),
               onTap: () => connect(context, p.id),
               child: Container(
@@ -337,7 +341,7 @@ class _DLPeerRow extends StatelessWidget {
                 child: const Icon(Icons.link_rounded,
                     size: 18, color: Colors.white),
               ),
-            ),
+            )),
           ]),
         ),
       ),
@@ -396,6 +400,7 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
     super.initState();
     dlStartPeers();
     dlAndroidUpdateCheck(context);
+    dlWolStart();
   }
 
   @override

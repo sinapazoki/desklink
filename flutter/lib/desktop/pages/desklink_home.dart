@@ -508,6 +508,7 @@ class _DLRecentGridState extends State<_DLRecentGrid> {
     super.initState();
     gFFI.recentPeersModel.addListener(_onPeers);
     bind.mainLoadRecentPeers();
+    dlWolStart();
   }
 
   @override

@@ -1830,6 +1830,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     return ListView(controller: scrollController, children: [
+      const DLWolSettings(), // DESKLINK-BRAND
       _lock(locked, 'Unlock Network Settings', () {
         locked = false;
         setState(() => {});
