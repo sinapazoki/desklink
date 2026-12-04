@@ -84,6 +84,7 @@ tapclass android.widget.EditText && { sleep 1; adb shell input text "$PW"; sleep
 shot password 2
 tapt 'قبول' 'OK' 'تأیید'; shot remote-3s 3
 shot remote-8s 5
+DISPLAY=:99 import -window root shots/d20-desktop-during.png || true
 shot remote-15s 7
 adb shell input swipe 300 900 700 1300 900; shot after-drag 3
 adb shell input swipe 700 1300 300 900 900; shot after-drag2 3
@@ -105,3 +106,4 @@ for i in 1 2 3 4 5 6; do
 done
 shot sharing 3
 
+adb logcat -d > shots/logcat.txt 2>/dev/null || true
