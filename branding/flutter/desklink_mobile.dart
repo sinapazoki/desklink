@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,8 @@ import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:settings_ui/settings_ui.dart';
 
 import 'pages/home_page.dart';
@@ -392,6 +395,7 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
   void initState() {
     super.initState();
     dlStartPeers();
+    dlAndroidUpdateCheck(context);
   }
 
   @override
@@ -1281,6 +1285,165 @@ class _DLServerSheetState extends State<_DLServerSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------- Android in-app update
+// Same feed as Windows: __DESKLINK_API__/update/latest.json, field "android".
+// Android itself refuses an APK not signed with our key, so a bad file can't install.
+
+const int _dlBuild = __DESKLINK_BUILD__;
+const String _dlUpdBase = '__DESKLINK_API__/update';
+bool _dlUpdChecked = false;
+
+String? _dlAbi() {
+  final v = Platform.version;
+  if (v.contains('android_arm64')) return 'aarch64';
+  if (v.contains('android_arm')) return 'armv7';
+  if (v.contains('android_x64')) return 'x86_64';
+  return null;
+}
+
+void dlAndroidUpdateCheck(BuildContext context) {
+  if (!isAndroid || _dlUpdChecked) return;
+  _dlUpdChecked = true;
+  Future.delayed(const Duration(seconds: 4), () async {
+    try {
+      final abi = _dlAbi();
+      if (abi == null) return;
+      final r = await http
+          .get(Uri.parse('$_dlUpdBase/latest.json'))
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return;
+      final m = jsonDecode(r.body) as Map<String, dynamic>;
+      final build = (m['build'] as num?)?.toInt() ?? 0;
+      final a = (m['android'] as Map?)?[abi] as Map?;
+      if (build <= _dlBuild || a == null) return;
+      final file = '${a['file'] ?? ''}';
+      if (!RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(file)) return;
+      if (!context.mounted) return;
+      showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _DLUpdateDialog(
+              version: '${m['version'] ?? ''}',
+              url: '$_dlUpdBase/$file',
+              size: (a['size'] as num?)?.toInt() ?? 0));
+    } catch (e) {
+      debugPrint('DeskLink update: $e');
+    }
+  });
+}
+
+class _DLUpdateDialog extends StatefulWidget {
+  final String version;
+  final String url;
+  final int size;
+  const _DLUpdateDialog(
+      {required this.version, required this.url, required this.size});
+  @override
+  State<_DLUpdateDialog> createState() => _DLUpdateDialogState();
+}
+
+class _DLUpdateDialogState extends State<_DLUpdateDialog> {
+  bool _busy = false;
+  double? _progress;
+  String? _path;
+  String? _note;
+
+  Future<void> _download() async {
+    setState(() {
+      _busy = true;
+      _note = null;
+      _progress = 0;
+    });
+    final client = http.Client();
+    try {
+      final res = await client.send(http.Request('GET', Uri.parse(widget.url)));
+      if (res.statusCode != 200) throw 'HTTP ${res.statusCode}';
+      final total = res.contentLength ?? widget.size;
+      final dir = Directory('${(await getTemporaryDirectory()).path}/dl_update');
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
+      final f = File('${dir.path}/update.apk');
+      final out = f.openWrite();
+      var got = 0;
+      await for (final chunk in res.stream) {
+        out.add(chunk);
+        got += chunk.length;
+        if (mounted && total > 0) setState(() => _progress = got / total);
+      }
+      await out.close();
+      if (widget.size > 0 && got != widget.size) throw 'size';
+      _path = f.path;
+      await _install();
+    } catch (e) {
+      debugPrint('DeskLink update download: $e');
+      if (mounted) {
+        setState(() => _note = dlT('دانلود ناموفق بود. اینترنت را بررسی کنید و دوباره امتحان کنید.',
+            'Download failed. Check the connection and try again.'));
+      }
+    } finally {
+      client.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _install() async {
+    final ok = await platformFFI.invokeMethodWithResult<bool>(
+        'dl_install_apk', _path);
+    if (!mounted) return;
+    if (ok != true) {
+      setState(() => _note = dlT(
+          'در صفحه‌ای که باز شد، «اجازه از این منبع» را برای DeskLink روشن کنید، برگردید و «نصب» را بزنید.',
+          'Allow installs from DeskLink on the screen that opened, come back and tap Install.'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mb = widget.size > 0 ? ' (${(widget.size / 1048576).round()} MB)' : '';
+    return Directionality(
+      textDirection: dlDir,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(children: [
+          const Icon(Icons.system_update_rounded, color: DLC.accent),
+          const SizedBox(width: 10),
+          Expanded(child: Text(dlT('نسخه‌ی جدید DeskLink', 'New DeskLink version'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+        ]),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(dlT('نسخه‌ی ${widget.version}$mb آماده است. تنظیمات و دستگاه‌های شما حفظ می‌شوند.',
+              'Version ${widget.version}$mb is ready. Your settings and devices are kept.'),
+              style: const TextStyle(height: 1.6)),
+          if (_busy) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(value: _progress, minHeight: 6, color: DLC.accent)),
+            const SizedBox(height: 6),
+            Text(_progress == null ? '' : '${(_progress! * 100).round()}%',
+                style: const TextStyle(fontSize: 12)),
+          ],
+          if (_note != null) ...[
+            const SizedBox(height: 12),
+            Text(_note!, style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.orange)),
+          ],
+        ]),
+        actions: [
+          TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: Text(dlT('بعداً', 'Later'))),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: DLC.accent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              onPressed: _busy ? null : (_path != null ? _install : _download),
+              child: Text(_path != null ? dlT('نصب', 'Install') : dlT('دانلود و نصب', 'Download & install'))),
+        ],
       ),
     );
   }

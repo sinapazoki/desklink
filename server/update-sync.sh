@@ -102,6 +102,7 @@ for r in json.load(open(sys.argv[1])):
     a = {x["name"]: x["url"] for x in r.get("assets", [])}
     exe = [n for n in a if n.endswith("-x86_64.exe") and "sciter" not in n]
     if "latest.json" in a and exe:
+        json.dump(a, open(sys.argv[1] + ".assets", "w"))
         print(a["latest.json"]); print(a[exe[0]]); sys.exit(0)
 sys.exit(1)
 PY
@@ -129,9 +130,27 @@ PY
   echo "$sha  $tmp/app.exe" | sha256sum -c --quiet - || die "downloaded exe does not match latest.json"
 
   install -m 0644 "$tmp/app.exe" "$OUT/$file.part" && mv -f "$OUT/$file.part" "$OUT/$file"
+  # Android APKs listed in latest.json ("android": {abi: {asset, file, sha256}}).
+  python3 - "$tmp/latest.json" "$tmp/releases.json.assets" > "$tmp/apks" <<'PY' || true
+import json, re, sys
+m = json.load(open(sys.argv[1])); a = json.load(open(sys.argv[2]))
+for abi, x in (m.get("android") or {}).items():
+    if re.fullmatch(r"[A-Za-z0-9._-]+\.apk", x.get("file", "")) and re.fullmatch(r"[0-9a-f]{64}", x.get("sha256", "")) and x.get("asset") in a:
+        print(a[x["asset"]], x["file"], x["sha256"])
+PY
+  while read -r url afile asha; do
+    [[ -n "$afile" ]] || continue
+    if [[ -f "$OUT/$afile" ]]; then continue; fi
+    echo "downloading $afile"
+    curl -fSL --retry 3 "${auth[@]}" -H "Accept: application/octet-stream" "$url" -o "$tmp/app.apk" || die "cannot download $afile"
+    echo "$asha  $tmp/app.apk" | sha256sum -c --quiet - || die "downloaded $afile does not match latest.json"
+    install -m 0644 "$tmp/app.apk" "$OUT/$afile.part" && mv -f "$OUT/$afile.part" "$OUT/$afile"
+  done < "$tmp/apks"
+
   install -m 0644 "$tmp/latest.json" "$OUT/latest.json.part" && mv -f "$OUT/latest.json.part" "$OUT/latest.json"
   # keep the current file and the one before it (clients mid-download)
   ls -1t "$OUT"/*.exe 2>/dev/null | tail -n +3 | xargs -r rm -f
+  for abi in aarch64 armv7 x86_64; do ls -1t "$OUT"/*-"$abi".apk 2>/dev/null | tail -n +3 | xargs -r rm -f; done
   echo "published $file"
   mirror_selfhost
 }

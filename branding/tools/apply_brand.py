@@ -375,6 +375,50 @@ def patch_android_id(p: Patcher, b: dict):
               f'applicationId "{app_id}"')
 
 
+KT_OLD = '''                "on_voice_call_started" -> {
+                    onVoiceCallStarted()
+                }
+'''
+KT_NEW = '''                "dl_install_apk" -> { // DESKLINK-BRAND
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:$packageName")))
+                            result.success(false)
+                        } else {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "$packageName.dlfiles", java.io.File(call.arguments as String))
+                            startActivity(Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        }
+                    } catch (e: Exception) {
+                        result.error("-1", e.toString(), null)
+                    }
+                }
+''' + KT_OLD
+
+
+def patch_android_update(p: Patcher):
+    # Android in-app update: install the downloaded APK through a FileProvider.
+    man = "flutter/android/app/src/main/AndroidManifest.xml"
+    perm = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+    p.replace(man, perm, perm + '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /> <!-- DESKLINK-BRAND -->\n',
+              done_if="REQUEST_INSTALL_PACKAGES")
+    p.replace(man, "    </application>\n",
+              '        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.dlfiles"\n'
+              '            android:exported="false" android:grantUriPermissions="true"> <!-- DESKLINK-BRAND -->\n'
+              '            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/dl_file_paths" />\n'
+              '        </provider>\n    </application>\n',
+              done_if='@xml/dl_file_paths')
+    xml = p.root / "flutter/android/app/src/main/res/xml/dl_file_paths.xml"
+    xml.parent.mkdir(parents=True, exist_ok=True)
+    xml.write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="dl_update" path="dl_update/" />\n</paths>\n', encoding="utf-8")
+    p.replace("flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt",
+              KT_OLD, KT_NEW, done_if='"dl_install_apk"')
+
+
 def patch_desklink_settings(p: Patcher, b: dict):
     # DeskLink About page, and right-to-left layout of the main window when the app
     # language is Persian (settings included). Remote-session windows keep upstream layout.
@@ -582,8 +626,10 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     dst = p.root / "flutter/lib/mobile/desklink_mobile.dart"
     dst.write_text((BRAND_DIR / "flutter" / "desklink_mobile.dart").read_text(encoding="utf-8")
                    .replace("__DESKLINK_HOST__", b["SERVER_HOST"])
-                   .replace("__DESKLINK_API__", b["API_URL"].rstrip("/")), encoding="utf-8")
+                   .replace("__DESKLINK_API__", b["API_URL"].rstrip("/"))
+                   .replace("__DESKLINK_BUILD__", str(build_id())), encoding="utf-8")
     p.changed += 1
+    patch_android_update(p)
     f = "flutter/lib/mobile/pages/home_page.dart"
     p.replace(f, "import 'connection_page.dart';\n",
               f"import 'connection_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")

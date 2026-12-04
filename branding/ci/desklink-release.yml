@@ -59,9 +59,18 @@ jobs:
           import hashlib, json, os, sys
           exe, build, version, app = sys.argv[1:]
           h = hashlib.sha256(open(exe, "rb").read()).hexdigest()
+          ver = version.rsplit("-", 1)[0]
+          android = {}
+          for abi in ("aarch64", "armv7", "x86_64"):
+              apk = f"out/{app}-{ver}-{abi}.apk"
+              if os.path.exists(apk):
+                  android[abi] = {"asset": os.path.basename(apk), "file": f"{app}-{build}-{abi}.apk",
+                                  "size": os.path.getsize(apk),
+                                  "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest()}
           print(json.dumps({"build": int(build), "version": version,
                             "file": f"{app}-{build}-x86_64.exe",
-                            "size": os.path.getsize(exe), "sha256": h, "notes": ""}))
+                            "size": os.path.getsize(exe), "sha256": h, "notes": "",
+                            "android": android}))
           PY
           else
             echo "::warning::no build_id or x86_64 exe; latest.json not made (in-app update skipped)"
