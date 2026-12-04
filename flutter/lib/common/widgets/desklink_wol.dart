@@ -23,6 +23,7 @@ const _kTarget = 'desklink-wol-target';
 const _kWaker = 'desklink-wol-waker';
 const _kToken = 'desklink-wol-token';
 const _kMacs = 'desklink-wol-macs';
+const _kNicOk = 'desklink-wol-nic-ok';
 
 final RxSet<String> dlWolReady = <String>{}.obs;
 final RxSet<String> dlWolWaking = <String>{}.obs;
@@ -502,7 +503,7 @@ class DLWolCheck {
   bool get cableUp => adapters.any((a) => a['up'] == true);
   bool? get wolOn {
     final v = adapters.map((a) => '${a['wol'] ?? ''}').where((s) => s.isNotEmpty);
-    if (v.isEmpty) return null;
+    if (v.isEmpty) return _opt(_kNicOk) == 'Y' ? true : null;
     return v.any((s) => s.toLowerCase() == 'enabled');
   }
 }
@@ -516,12 +517,20 @@ $f = $null; try { $f = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control
 ''';
 
 const _psFix = r'''
+param([string]$Out)
 reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f | Out-Null
-Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | ForEach-Object {
-  try { Enable-NetAdapterPowerManagement -Name $_.Name -WakeOnMagicPacket -ErrorAction Stop } catch {}
-  try { Set-NetAdapterAdvancedProperty -Name $_.Name -RegistryKeyword '*WakeOnMagicPacket' -RegistryValue 1 -ErrorAction Stop } catch {}
-  try { powercfg /deviceenablewake "$($_.InterfaceDescription)" | Out-Null } catch {}
+$nics = @(Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' })
+foreach ($n in $nics) {
+  try { Enable-NetAdapterPowerManagement -Name $n.Name -WakeOnMagicPacket -ErrorAction Stop } catch {}
+  try { Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword '*WakeOnMagicPacket' -RegistryValue 1 -ErrorAction Stop } catch {}
+  try { powercfg /deviceenablewake "$($n.InterfaceDescription)" | Out-Null } catch {}
 }
+$a = @($nics | ForEach-Object {
+  $w = $null; try { $w = [string](Get-NetAdapterPowerManagement -Name $_.Name -ErrorAction Stop).WakeOnMagicPacket } catch {}
+  $v = $null; try { $v = [string](Get-NetAdapterAdvancedProperty -Name $_.Name -RegistryKeyword '*WakeOnMagicPacket' -ErrorAction Stop).RegistryValue } catch {}
+  [pscustomobject]@{ mac = $_.MacAddress; wol = $w; adv = $v } })
+$f = $null; try { $f = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction Stop).HiberbootEnabled } catch {}
+@{ adapters = $a; fast = $f } | ConvertTo-Json -Compress -Depth 3 | Set-Content -Path $Out -Encoding ASCII
 ''';
 
 Future<DLWolCheck?> dlWolCheck() async {
@@ -545,19 +554,31 @@ Future<DLWolCheck?> dlWolCheck() async {
 }
 
 /// Fast Startup off + Wake-on-LAN on for wired adapters (asks for admin once).
+/// The elevated script writes what it achieved to a file, because a normal user
+/// often cannot read the adapter's power settings afterwards.
 Future<bool> dlWolFix() async {
   if (!Platform.isWindows) return false;
   try {
     final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}${Platform.pathSeparator}desklink-wol-setup.ps1');
+    final sep = Platform.pathSeparator;
+    final f = File('${dir.path}${sep}desklink-wol-setup.ps1');
+    final out = File('${dir.path}${sep}desklink-wol-result.json');
+    if (await out.exists()) await out.delete();
     await f.writeAsString(_psFix);
-    final r = await Process.run('powershell', [
+    await Process.run('powershell', [
       '-NoProfile',
       '-Command',
       "Start-Process -FilePath powershell -Verb RunAs -Wait -WindowStyle Hidden "
-          "-ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"${f.path}\"'"
+          "-ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"${f.path}\"','-Out','\"${out.path}\"'"
     ]);
-    return r.exitCode == 0;
+    if (!await out.exists()) return false;
+    final m = jsonDecode((await out.readAsString()).replaceAll('\uFEFF', '').trim());
+    var a = m['adapters'];
+    if (a is Map) a = [a];
+    final nicOn = (a as List? ?? []).whereType<Map>().any((e) =>
+        '${e['wol']}'.toLowerCase() == 'enabled' || '${e['adv']}' == '1');
+    bind.mainSetLocalOption(key: _kNicOk, value: nicOn ? 'Y' : '');
+    return true;
   } catch (e) {
     debugPrint('DeskLink wol fix: $e');
     return false;
@@ -832,9 +853,16 @@ class _DLWolSettingsState extends State<DLWolSettings> {
     ));
     return Directionality(
       textDirection: dlDir,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cards),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(22, 18, 26, 4),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: cards),
+          ),
+        ),
       ),
     );
   }

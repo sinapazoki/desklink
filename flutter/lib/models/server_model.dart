@@ -401,6 +401,17 @@ class ServerModel with ChangeNotifier {
         stopService();
       }
     } else {
+      if (isAndroid) { // DESKLINK-BRAND: short start
+        try {
+          if (bind.getLocalFlutterOption(k: 'android-file-transfer-folder-setup') != 'Y') {
+            await AndroidDocuments.workspace(share: true);
+            await bind.setLocalFlutterOption(k: 'android-file-transfer-folder-setup', v: 'Y');
+          }
+        } catch (_) {}
+        await checkRequestNotificationPermission();
+        await startService();
+        return;
+      }
       if (isAndroid) {
         try {
           await AndroidDocuments.requireLogFolder();

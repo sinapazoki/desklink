@@ -1016,6 +1016,7 @@ void androidChannelInit() {
 }
 
 void showScamWarning(BuildContext context, ServerModel serverModel) {
+  if (dlMobileOn) return dlScamWarning(context, serverModel.toggleService); // DESKLINK-BRAND
   showDialog(
     context: context,
     builder: (BuildContext context) {
