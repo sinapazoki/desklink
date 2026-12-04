@@ -65,6 +65,7 @@ PY
 }
 
 adb shell wm size
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r -g app.apk
 adb shell monkey -p ir.desklink.app -c android.intent.category.LAUNCHER 1
 shot start 12
