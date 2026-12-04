@@ -94,7 +94,10 @@ tapt 'چت' 'Chat' 'Message' 'پیام'; shot chat-open 3
 tapclass android.widget.EditText; shot chat-keyboard 3
 adb shell input text "salam"; shot chat-typed 2
 adb shell input keyevent 4; shot back 2
-adb shell input keyevent 4; adb shell input keyevent 4; sleep 2
+# leave the remote session: the X at the right end of the bottom toolbar, then confirm
+read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')
+adb shell input tap $((W*92/100)) $((H*972/1000)); sleep 2; shot close-session 1
+tapt 'تأیید' 'OK' 'بله' 'Yes' 'قبول'; sleep 2
 adb shell monkey -p ir.desklink.app -c android.intent.category.LAUNCHER 1; sleep 5
 # ---- share this phone's screen
 tapt 'اشتراک' 'Share'; shot share 3
