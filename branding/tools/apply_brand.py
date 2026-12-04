@@ -280,6 +280,43 @@ def patch_desklink_ui(p: Patcher, b: dict):
               "    final isIncomingOnly = bind.isIncomingOnly();\n"
               f"    if (!isIncomingOnly) return _buildBlock(child: buildDeskLinkHome(context)); // {MARK}\n"
               "    return _buildBlock(\n")
+    # Install / help cards: DeskLink glass card instead of the pink gradient.
+    p.replace(f, """              decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Color.fromARGB(255, 226, 66, 188),
+                  Color.fromARGB(255, 244, 114, 124),
+                ],
+              )),
+              padding: EdgeInsets.all(20),""",
+              """              decoration: BoxDecoration( // DESKLINK-BRAND card
+                  color: const Color(0x2214A89B),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0x6614A89B))),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 16),""")
+    p.replace(f, """                                      width: 150,
+                                      padding: 8,
+                                      isOutline: true,
+                                      text: translate(btnText),
+                                      textColor: Colors.white,
+                                      borderColor: Colors.white,
+                                      textSize: 20,
+                                      radius: 10,""",
+              """                                      width: 150,
+                                      padding: 8,
+                                      isOutline: false,
+                                      text: translate(btnText),
+                                      textColor: Colors.white,
+                                      borderColor: const Color(0xFF14A89B),
+                                      textSize: 15,
+                                      radius: 12,""")
+    fa = "src/lang/fa.rs"
+    p.replace(fa, '("install_tip", "لطفا برنامه را نصب کنید UAC و جلوگیری از خطای RustDesk برای راحتی در استفاده از نرم افزار"),',
+              '("install_tip", "برای اینکه RustDesk همیشه درست کار کند و پنجره‌های تأیید ویندوز (UAC) مزاحم اتصال نشوند، آن را روی این سیستم نصب کنید."),')
+    p.replace(fa, '("install_daemon_tip", "برای شروع در هنگام راه اندازی، باید سرویس سیستم را نصب کنید"),',
+              '("install_daemon_tip", "برای اینکه RustDesk با روشن شدن سیستم خودکار اجرا شود، سرویس آن را نصب کنید."),')
 
 
 def build_id() -> int:
