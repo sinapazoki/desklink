@@ -483,6 +483,14 @@ def patch_desklink_peers(p: Patcher):
     # DeskLink peer cards with screen previews, chip filters and connection history.
     w = "flutter/lib/common/widgets/"
     p.copy(BRAND_DIR / "flutter" / "desklink_ui.dart", w + "desklink_ui.dart")
+    wol = p.root / (w + "desklink_wol.dart")
+    wol.write_text((BRAND_DIR / "flutter" / "desklink_wol.dart").read_text(encoding="utf-8")
+                   .replace("__DESKLINK_API__", API_BASE[0]), encoding="utf-8")
+    p.changed += 1
+    # Remote wake cards at the top of Settings > Network (desktop).
+    p.replace("flutter/lib/desktop/pages/desktop_setting_page.dart",
+              "    return ListView(controller: scrollController, children: [\n      _lock(locked, 'Unlock Network Settings', () {",
+              f"    return ListView(controller: scrollController, children: [\n      const DLWolSettings(), // {MARK}\n      _lock(locked, 'Unlock Network Settings', () {{")
     p.copy(BRAND_DIR / "flutter" / "desklink_peer_card.dart", w + "desklink_peer_card.dart")
     f = w + "peer_card.dart"
     p.replace(f, "import 'dart:math' as math;\n",
@@ -703,6 +711,9 @@ def patch_desklink_mobile(p: Patcher, b: dict):
               f"      lightTheme: dlMobileOn ? dlSettingsTheme(false) : null, // {MARK}\n"
               "      darkTheme: dlMobileOn ? dlSettingsTheme(true) : null,\n"
               "      sections: [")
+    p.replace(f, '        SettingsSection(title: Text(translate("Settings")), tiles: [\n',
+              f'        if (dlMobileOn && isAndroid) dlWolMobileSection(), // {MARK}\n'
+              '        SettingsSection(title: Text(translate("Settings")), tiles: [\n')
 
 
 def patch_desklink_install(p: Patcher):
@@ -723,6 +734,9 @@ def patch_desklink_install(p: Patcher):
               f"            backgroundColor: DLC.bg(context), // {MARK}\n            body: DesktopTab(controller: tabController)),")
 
 
+API_BASE = [""]  # set in main(); used by patch_desklink_peers
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=".", help="RustDesk source root (default: current dir)")
@@ -734,6 +748,7 @@ def main():
         sys.exit(f"[error] {root} does not look like a RustDesk source tree")
 
     b = load_brand(allow_placeholders=args.allow_placeholders)
+    API_BASE[0] = b["API_URL"].rstrip("/")
     p = Patcher(root)
 
     out = root / "res" / "brand.json"

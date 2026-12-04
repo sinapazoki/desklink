@@ -1,6 +1,8 @@
 // DESKLINK-BRAND: shared DeskLink look (desktop + Android): palette, glass, peer cards with
 // screen previews, filter chips, page header, connection history.
 
+export 'desklink_wol.dart';
+import 'desklink_wol.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -566,7 +568,8 @@ class _DLPeerCardState extends State<DLPeerCard> {
                           ]),
                         ),
                       ),
-                    if (hover) _overlay(),
+                    dlWolCardLayer(
+                        peer: p, hover: hover, hoverOverlay: _overlay),
                     if (sel != null)
                       Positioned(
                         right: 7,
