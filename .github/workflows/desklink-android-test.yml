@@ -66,9 +66,12 @@ jobs:
           sleep 15
           PW="DlTest$RANDOM$RANDOM"
           sudo $BIN --password "$PW" 2>&1 | tail -2
+          sudo $BIN --option direct-server Y 2>&1 | tail -2
+          sleep 5
+          sudo ss -ltnp | grep -E "2111[0-9]" || true
           ID=$(sudo $BIN --get-id 2>/dev/null | tail -1 | tr -dc 0-9)
           echo "desktop id: $ID"
-          echo "PEER_ID=$ID" >> $GITHUB_ENV
+          echo "PEER_ID=10.0.2.2" >> $GITHUB_ENV   # direct IP: the emulator reaches this runner as 10.0.2.2
           echo "PEER_PW=$PW" >> $GITHUB_ENV
           mkdir -p shots; import -window root shots/d00-desktop.png
           tail -20 server.log gui.log || true
