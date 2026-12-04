@@ -15,7 +15,7 @@ use serde_derive::Deserialize;
 use std::sync::Mutex;
 
 /// Build id of this app (UTC yyyymmddHHMM of the branding run).
-pub const BUILD: u64 = 202612041200;
+pub const BUILD: u64 = 0;
 
 const MAX_SIZE: u64 = 512 * 1024 * 1024;
 
@@ -37,7 +37,7 @@ struct Manifest {
 
 /// Fixed at build time (brand.env API_URL), so updates keep coming from DeskLink's own
 /// server even when a user points the app at their own ID/relay server.
-const UPDATE_BASE: &str = "https://desk.task-manager.ir/update";
+const UPDATE_BASE: &str = "https://panel.desklink.ir/update";
 
 fn base_url() -> ResultType<String> {
     let base = UPDATE_BASE.trim_end_matches('/');

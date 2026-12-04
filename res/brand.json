@@ -1,10 +1,10 @@
 {
   "app-name": "DeskLink",
   "default-settings": {
-    "custom-rendezvous-server": "desk.task-manager.ir",
-    "relay-server": "desk.task-manager.ir",
+    "custom-rendezvous-server": "panel.desklink.ir",
+    "relay-server": "panel.desklink.ir",
     "key": "8MOpzBglQj8J5hVIf1R2KRqJLrfFhyK1ERU0H0Dixgo=",
-    "api-server": "https://desk.task-manager.ir",
+    "api-server": "https://panel.desklink.ir",
     "allow-websocket": "N",
     "lang": "fa",
     "theme": "system"

@@ -618,16 +618,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           margin: EdgeInsets.fromLTRB(
               0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
           child: Container(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color.fromARGB(255, 226, 66, 188),
-                  Color.fromARGB(255, 244, 114, 124),
-                ],
-              )),
-              padding: EdgeInsets.all(20),
+              decoration: BoxDecoration( // DESKLINK-BRAND card
+                  color: const Color(0x2214A89B),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0x6614A89B))),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 16),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -662,12 +657,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                     FixedWidthButton(
                                       width: 150,
                                       padding: 8,
-                                      isOutline: true,
+                                      isOutline: false,
                                       text: translate(btnText),
                                       textColor: Colors.white,
-                                      borderColor: Colors.white,
-                                      textSize: 20,
-                                      radius: 10,
+                                      borderColor: const Color(0xFF14A89B),
+                                      textSize: 15,
+                                      radius: 12,
                                       onTap: onPressed,
                                     )
                                   ])

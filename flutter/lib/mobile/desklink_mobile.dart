@@ -914,9 +914,9 @@ SettingsThemeData dlSettingsTheme(bool dark) {
 /// Set by the home page so the Connect page can open the chat tab.
 VoidCallback? dlOpenChat;
 
-const _dlBrandHost = 'desk.task-manager.ir';
+const _dlBrandHost = 'panel.desklink.ir';
 const _dlSelfhostCmd =
-    'curl -fsSL https://desk.task-manager.ir/update/selfhost/install.sh | sudo bash';
+    'curl -fsSL https://panel.desklink.ir/update/selfhost/install.sh | sudo bash';
 
 class _DLSrv {
   final String name, host, key;

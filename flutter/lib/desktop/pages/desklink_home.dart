@@ -779,9 +779,9 @@ class _DLUpdateBannerState extends State<_DLUpdateBanner> {
 
 // ---- Server picker: DeskLink server or the user's own ID/relay server ----
 
-const _dlBrandHost = 'desk.task-manager.ir';
+const _dlBrandHost = 'panel.desklink.ir';
 const _dlSelfhostCmd =
-    'curl -fsSL https://desk.task-manager.ir/update/selfhost/install.sh | sudo bash';
+    'curl -fsSL https://panel.desklink.ir/update/selfhost/install.sh | sudo bash';
 const _dlServersKey = 'desklink-servers';
 
 class _DLServer {

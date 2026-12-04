@@ -4,7 +4,7 @@ part of 'desktop_setting_page.dart';
 // AGPL-3.0 notice are kept behind "Open-source licenses", as the license requires.
 
 final bool _dlAboutEnabled = true;
-const _dlAboutHost = 'desk.task-manager.ir';
+const _dlAboutHost = 'panel.desklink.ir';
 const _dlSite = 'https://pazoki.org';
 const _dlSupport = 'https://t.me/Fit_man';
 const _dlSource = 'https://github.com/sinapazoki/desklink';
