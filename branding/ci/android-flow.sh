@@ -68,6 +68,7 @@ adb shell wm size
 adb install -r -g app.apk
 adb shell monkey -p ir.desklink.app -c android.intent.category.LAUNCHER 1
 shot start 12
+tapt 'بعداً' 'Later' && shot update-later 2
 # first-run system prompts, if any
 for i in 1 2; do tapt 'Allow' 'اجازه' 'ALLOW' && shot prompt 3; done
 
