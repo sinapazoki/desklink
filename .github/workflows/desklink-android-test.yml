@@ -9,6 +9,10 @@ on:
       tag:
         description: "Release tag to test (e.g. v1.5.3-12)"
         required: true
+      locale:
+        description: "Phone language (fa-IR or en-US)"
+        required: false
+        default: "fa-IR"
       apk_run:
         description: "Optional: run id of a desklink-release build to take the APK from instead"
         required: false
@@ -90,7 +94,7 @@ jobs:
           script: |
             adb root || true
             sleep 3
-            adb shell "setprop persist.sys.locale fa-IR; setprop ctl.restart zygote" || true
+            adb shell "setprop persist.sys.locale ${{ inputs.locale }}; setprop ctl.restart zygote" || true
             sleep 40
             bash branding/ci/android-flow.sh
             DISPLAY=:99 import -window root shots/d99-desktop-end.png || true
