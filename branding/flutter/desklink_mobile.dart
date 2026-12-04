@@ -48,6 +48,10 @@ class DLMobileShell extends StatelessWidget {
     final dark = DLC.dark(context);
     final page = pages[index];
     final ownHeader = page is DLMobileConnectPage || page is DLMobileDevicesPage;
+    // Chat has no tab of its own: show it full height with a back button, and hide the
+    // floating tab bar while typing so it never covers the message box.
+    final isChat = page is ChatPage;
+    final typing = MediaQuery.of(context).viewInsets.bottom > 0;
     return Directionality(
       textDirection: dlDir,
       child: Scaffold(
@@ -61,6 +65,11 @@ class DLMobileShell extends StatelessWidget {
                 scrolledUnderElevation: 0,
                 centerTitle: false,
                 foregroundColor: DLC.text(context),
+                leading: isChat
+                    ? IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: () => onTap(0))
+                    : null,
                 title: DefaultTextStyle.merge(
                     style: const TextStyle(
                         fontSize: 19, fontWeight: FontWeight.w700),
@@ -78,10 +87,12 @@ class DLMobileShell extends StatelessWidget {
             start: -120,
             child: _blob(320, dark ? const Color(0x572C5D8F) : const Color(0x425A8CC8)),
           ),
-          SafeArea(bottom: false, child: page),
+          SafeArea(bottom: isChat, child: page),
           if (hiddenNav != null) Offstage(child: hiddenNav),
         ]),
-        bottomNavigationBar: SafeArea(
+        bottomNavigationBar: isChat || typing
+            ? null
+            : SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: DLGlass(
@@ -1449,6 +1460,159 @@ class _DLUpdateDialogState extends State<_DLUpdateDialog> {
               onPressed: _busy ? null : (_path != null ? _install : _download),
               child: Text(_path != null ? dlT('نصب', 'Install') : dlT('دانلود و نصب', 'Download & install'))),
         ],
+      ),
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------- start-sharing warning
+// Replaces upstream's pink scam warning: same purpose, calm DeskLink look, short wait.
+
+void dlScamWarning(BuildContext context, VoidCallback start) {
+  showDialog(context: context, builder: (_) => _DLShareWarning(start: start));
+}
+
+class _DLShareWarning extends StatefulWidget {
+  final VoidCallback start;
+  const _DLShareWarning({required this.start});
+  @override
+  State<_DLShareWarning> createState() => _DLShareWarningState();
+}
+
+class _DLShareWarningState extends State<_DLShareWarning> {
+  int _wait = 3;
+  bool _dontShow = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      setState(() => _wait--);
+      if (_wait <= 0) t.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = _wait > 0;
+    Widget point(IconData i, String t) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(i, size: 18, color: DLC.mute(context)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(t,
+                    style: TextStyle(
+                        fontSize: 13.5, height: 1.6, color: DLC.text(context)))),
+          ]),
+        );
+    return Directionality(
+      textDirection: dlDir,
+      child: Dialog(
+        backgroundColor: DLC.bg(context),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: DLC.stroke(context))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: const Color(0x2EE8B44C),
+                  borderRadius: BorderRadius.circular(18)),
+              child: const Icon(Icons.shield_outlined,
+                  size: 28, color: Color(0xFFD99A1E)),
+            ),
+            const SizedBox(height: 14),
+            Text(dlT('قبل از اشتراک صفحه', 'Before you share your screen'),
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: DLC.text(context))),
+            const SizedBox(height: 16),
+            point(Icons.visibility_outlined,
+                dlT('هر کس شناسه و رمز شما را داشته باشد، صفحه‌ی گوشی را می‌بیند و می‌تواند کنترلش کند.',
+                    'Anyone with your ID and password can see and control this phone.')),
+            point(Icons.phone_disabled_outlined,
+                dlT('اگر کسی که نمی‌شناسید پشت تلفن از شما خواسته این کار را بکنید، ادامه ندهید؛ احتمالاً کلاهبردار است.',
+                    'If a stranger on the phone asked you to do this, stop: it is likely a scam.')),
+            const SizedBox(height: 2),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => _dontShow = !_dontShow),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Checkbox(
+                        value: _dontShow,
+                        activeColor: DLC.accent,
+                        onChanged: (v) => setState(() => _dontShow = v == true)),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(dlT('دیگر نشان نده', "Don't show again"),
+                      style: TextStyle(fontSize: 13, color: DLC.sub(context))),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      side: BorderSide(color: DLC.stroke(context)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14))),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(dlT('انصراف', 'Cancel'),
+                      style: TextStyle(color: DLC.text(context))),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      backgroundColor: DLC.accent,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14))),
+                  onPressed: locked
+                      ? null
+                      : () {
+                          Navigator.of(context).pop();
+                          if (_dontShow) {
+                            bind.mainSetLocalOption(
+                                key: 'show-scam-warning', value: 'N');
+                          }
+                          widget.start();
+                        },
+                  child: Text(
+                      locked
+                          ? dlT('شروع اشتراک (${dlNum('$_wait')})',
+                              'Start sharing ($_wait)')
+                          : dlT('شروع اشتراک', 'Start sharing'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ]),
+          ]),
+        ),
       ),
     );
   }

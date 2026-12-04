@@ -680,6 +680,9 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     f = "flutter/lib/mobile/pages/server_page.dart"
     p.replace(f, "import 'home_page.dart';\n",
               f"import 'home_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    p.replace(f, "void showScamWarning(BuildContext context, ServerModel serverModel) {\n",
+              "void showScamWarning(BuildContext context, ServerModel serverModel) {\n"
+              f"  if (dlMobileOn) return dlScamWarning(context, serverModel.toggleService); // {MARK}\n")
     p.replace(f, "    final serverModel = Provider.of<ServerModel>(context);\n\n    const Color colorPositive = Colors.green;",
               "    final serverModel = Provider.of<ServerModel>(context);\n"
               f"    if (dlMobileOn) {{ // {MARK}\n"

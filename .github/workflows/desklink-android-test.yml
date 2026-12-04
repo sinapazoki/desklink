@@ -51,20 +51,22 @@ jobs:
           sleep 3
           # a recognisable desktop: a terminal-like window with large text
           setsid nohup xterm -geometry 120x40+100+100 -fa Monospace -fs 14 -e "watch -n1 date" >/dev/null 2>&1 &
-          for d in ~/.config/desklink ~/.config/DeskLink ~/.config/rustdesk; do
-            mkdir -p $d
-            for n in DeskLink desklink rustdesk; do printf "[options]\ndirect-server = 'Y'\n" > $d/${n}2.toml; done
+          sudo systemctl stop desklink rustdesk 2>/dev/null || true
+          for d in /root/.config/desklink /root/.config/DeskLink /root/.config/rustdesk; do
+            sudo mkdir -p $d
+            for n in DeskLink desklink rustdesk; do
+              printf "[options]\ndirect-server = 'Y'\n" | sudo tee $d/${n}2.toml >/dev/null
+            done
           done
           echo "server reachability:"; curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://panel.desklink.ir/ || true
-          timeout 8 bash -c 'echo > /dev/tcp/panel.desklink.ir/21116' && echo "21116 open" || echo "21116 closed"
-          setsid nohup dbus-launch $BIN --server > server.log 2>&1 &
-          sleep 8
-          setsid nohup dbus-launch $BIN > gui.log 2>&1 &
+          # the peer runs as root (setting a password needs an installed, privileged instance)
+          sudo env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 setsid nohup dbus-launch $BIN --server > server.log 2>&1 &
+          sleep 10
+          sudo env DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 setsid nohup dbus-launch $BIN > gui.log 2>&1 &
           sleep 15
-          PW="Dl-Test-$RANDOM$RANDOM"
-          $BIN --password "$PW" > pw.log 2>&1 || true; cat pw.log
-          ID=$($BIN --get-id 2>/dev/null | tail -1 | tr -dc 0-9)
-          [ -n "$ID" ] || ID=$(grep -rhoP "^id = '\K[0-9]+" ~/.config/desklink ~/.config/DeskLink 2>/dev/null | head -1)
+          PW="DlTest$RANDOM$RANDOM"
+          sudo $BIN --password "$PW" 2>&1 | tail -2
+          ID=$(sudo $BIN --get-id 2>/dev/null | tail -1 | tr -dc 0-9)
           echo "desktop id: $ID"
           echo "PEER_ID=10.0.2.2" >> $GITHUB_ENV   # direct connection: emulator -> this runner
           echo "PEER_PW=$PW" >> $GITHUB_ENV

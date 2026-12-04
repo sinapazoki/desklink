@@ -71,15 +71,6 @@ shot start 12
 # first-run system prompts, if any
 for i in 1 2; do tapt 'Allow' 'اجازه' 'ALLOW' && shot prompt 3; done
 
-# ---- share this phone's screen
-tapt 'اشتراک' 'Share'; shot share 3
-tapnear 'اشتراک صفحه خاموش است' -200; shot after-start 3
-tapt 'موافقم' 'I Agree'; shot after-agree 4
-for i in 1 2 3 4; do
-  tapt 'Start now' 'START NOW' 'Allow' 'ALLOW' 'اجازه دادن' 'شروع کنید' 'OK' 'تأیید' && shot system-prompt 4 || break
-done
-shot sharing 3
-
 # ---- connect to the desktop
 tapt 'اتصال' 'Connect'; shot connect-page 3
 tapclass android.widget.EditText; sleep 1
@@ -100,3 +91,15 @@ tapt 'چت' 'Chat' 'Message' 'پیام'; shot chat-open 3
 tapclass android.widget.EditText; shot chat-keyboard 3
 adb shell input text "salam"; shot chat-typed 2
 adb shell input keyevent 4; shot back 2
+adb shell input keyevent 4; adb shell input keyevent 4; sleep 2
+adb shell monkey -p ir.desklink.app -c android.intent.category.LAUNCHER 1; sleep 5
+# ---- share this phone's screen
+tapt 'اشتراک' 'Share'; shot share 3
+tapnear 'اشتراک صفحه خاموش است' -200; shot after-start 3
+tapt 'موافقم' 'I Agree'; shot after-agree 4
+# every extra prompt on the way: screenshot it, then accept/skip it
+for i in 1 2 3 4 5 6; do
+  tapt 'Start now' 'START NOW' 'Allow' 'ALLOW' 'اجازه دادن' 'شروع کنید' 'OK' 'تأیید' 'رد کردن' 'Skip' 'لغو' 'Cancel' && shot share-step-$i 4 || { adb shell input keyevent 4; shot share-back-$i 3; }
+done
+shot sharing 3
+
