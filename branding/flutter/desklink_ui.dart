@@ -259,19 +259,31 @@ Future<void> _dlShrink(List<String> paths) async {
 /// Android: show the whole remote screen, fitted and centered, when a session starts.
 void dlMobileFit(FFI ffi) {
   if (!isMobile) return;
-  () async {
-    try {
-      await bind.sessionSetViewStyle(
-          sessionId: ffi.sessionId, value: kRemoteViewStyleAdaptive);
-      await ffi.canvasModel.updateViewStyle();
-      showToast(
-          dlT('یک انگشت: حرکت ماوس · ضربه: کلیک · دو انگشت: زوم و جابه‌جایی',
-              'One finger: move mouse · Tap: click · Two fingers: zoom and pan'),
-          timeout: const Duration(seconds: 5));
-    } catch (e) {
-      debugPrint('DeskLink fit: $e');
-    }
-  }();
+  // Wait for the password keyboard to close and for upstream to restore its saved
+  // canvas, then fit the whole remote screen and center it (so one-finger moves
+  // only the mouse; the picture stays put unless the user zooms in).
+  for (final ms in [400, 1200]) {
+    Future.delayed(Duration(milliseconds: ms), () => dlFitNow(ffi));
+  }
+  showToast(
+      dlT('یک انگشت: حرکت ماوس · ضربه: کلیک · دو انگشت: زوم و جابه‌جایی',
+          'One finger: move mouse · Tap: click · Two fingers: zoom and pan'),
+      timeout: const Duration(seconds: 5));
+}
+
+void dlFitNow(FFI ffi) {
+  try {
+    final c = ffi.canvasModel;
+    c.updateSize();
+    final w = c.getDisplayWidth().toDouble();
+    final h = c.getDisplayHeight().toDouble();
+    final sz = c.size;
+    if (w <= 0 || h <= 0 || sz.width <= 0 || sz.height <= 0) return;
+    final s = sz.width / w < sz.height / h ? sz.width / w : sz.height / h;
+    c.update((sz.width - w * s) / 2, (sz.height - h * s) / 2, s);
+  } catch (e) {
+    debugPrint('DeskLink fit: $e');
+  }
 }
 
 // ---------------------------------------------------------------- history
