@@ -141,7 +141,7 @@ PY
 #   curl -fsSL https://<domain>/update/selfhost/install.sh | sudo bash
 mirror_selfhost() {
   local d="$OUT/selfhost" base tag
-  base=$(grep -m1 -oP 'server_name\s+\K[^; ]+' "$SITE" 2>/dev/null || true)
+  base=${DOMAIN:-$(grep -m1 -oP 'server_name\s+\K[^; ]+' "$SITE" 2>/dev/null || true)}
   [[ -n "$base" ]] || { echo "selfhost: domain not found in $SITE"; return 0; }
   mkdir -p "$d"
   curl -fsSL --retry 2 -H "Accept: application/vnd.github+json" \
