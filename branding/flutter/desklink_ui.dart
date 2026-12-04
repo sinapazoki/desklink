@@ -283,10 +283,6 @@ void dlFitNow(FFI ffi) {
     if (w <= 0 || h <= 0 || sz.width <= 0 || sz.height <= 0) return;
     final s = sz.width / w < sz.height / h ? sz.width / w : sz.height / h;
     c.update((sz.width - w * s) / 2, (sz.height - h * s) / 2, s);
-    debugPrint('DLFIT display=${w}x$h canvas=${sz.width}x${sz.height} scale=$s '
-        'image=${ffi.imageModel.image?.width}x${ffi.imageModel.image?.height}');
-    Future.delayed(const Duration(seconds: 3), () => debugPrint(
-        'DLFIT later x=${c.x} y=${c.y} scale=${c.scale} canvas=${c.size}'));
   } catch (e) {
     debugPrint('DeskLink fit: $e');
   }

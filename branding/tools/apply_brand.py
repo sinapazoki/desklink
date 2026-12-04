@@ -680,6 +680,14 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     f = "flutter/lib/mobile/pages/server_page.dart"
     p.replace(f, "import 'home_page.dart';\n",
               f"import 'home_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    # Remote screen in Persian: the picture is painted from a zero-size widget placed at the
+    # Stack's "start" corner, which is the top-RIGHT corner in RTL, so the whole screen was
+    # drawn off to the right. Pin both canvases to the top-left corner.
+    rp = "flutter/lib/mobile/pages/remote_page.dart"
+    p.replace(rp, "        color: MyTheme.canvasColor,\n        child: Stack(children: () {",
+              f"        color: MyTheme.canvasColor,\n        child: Stack(alignment: Alignment.topLeft, children: () {{ // {MARK}")
+    p.replace(rp, "        color: MyTheme.canvasColor, child: Stack(children: paints));",
+              f"        color: MyTheme.canvasColor, child: Stack(alignment: Alignment.topLeft, children: paints)); // {MARK}")
     # Starting to share on Android: skip the log-folder picker, the folder-choice dialog,
     # the floating-window settings trip and the second warning. File transfer uses the
     # app's own storage; the user then only sees DeskLink's warning and Android's prompt.

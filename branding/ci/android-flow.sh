@@ -102,7 +102,7 @@ adb shell monkey -p ir.desklink.app -c android.intent.category.LAUNCHER 1; sleep
 # ---- share this phone's screen
 tapt 'اشتراک' 'Share'; shot share 3
 tapnear 'اشتراک صفحه خاموش است' -200; shot after-start 3
-tapt 'موافقم' 'I Agree'; shot after-agree 4
+tapt 'شروع اشتراک' 'Start sharing' 'موافقم' 'I Agree'; shot after-agree 4
 # every extra prompt on the way: screenshot it, then accept/skip it
 for i in 1 2 3 4 5 6; do
   tapt 'Start now' 'START NOW' 'Allow' 'ALLOW' 'اجازه دادن' 'شروع کنید' 'OK' 'تأیید' 'رد کردن' 'Skip' 'لغو' 'Cancel' && shot share-step-$i 4 || { adb shell input keyevent 4; shot share-back-$i 3; }
