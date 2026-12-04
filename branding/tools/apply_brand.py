@@ -680,6 +680,25 @@ def patch_desklink_mobile(p: Patcher, b: dict):
     f = "flutter/lib/mobile/pages/server_page.dart"
     p.replace(f, "import 'home_page.dart';\n",
               f"import 'home_page.dart';\nimport '../desklink_mobile.dart'; // {MARK}\n")
+    # Starting to share on Android: skip the log-folder picker, the folder-choice dialog,
+    # the floating-window settings trip and the second warning. File transfer uses the
+    # app's own storage; the user then only sees DeskLink's warning and Android's prompt.
+    p.replace("flutter/lib/models/server_model.dart",
+              "    } else {\n      if (isAndroid) {\n        try {\n          await AndroidDocuments.requireLogFolder();",
+              "    } else {\n"
+              f"      if (isAndroid) {{ // {MARK}: short start\n"
+              "        try {\n"
+              "          if (bind.getLocalFlutterOption(k: 'android-file-transfer-folder-setup') != 'Y') {\n"
+              "            await AndroidDocuments.workspace(share: true);\n"
+              "            await bind.setLocalFlutterOption(k: 'android-file-transfer-folder-setup', v: 'Y');\n"
+              "          }\n"
+              "        } catch (_) {}\n"
+              "        await checkRequestNotificationPermission();\n"
+              "        await startService();\n"
+              "        return;\n"
+              "      }\n"
+              "      if (isAndroid) {\n        try {\n          await AndroidDocuments.requireLogFolder();",
+              done_if="DESKLINK-BRAND: short start")
     p.replace(f, "void showScamWarning(BuildContext context, ServerModel serverModel) {\n",
               "void showScamWarning(BuildContext context, ServerModel serverModel) {\n"
               f"  if (dlMobileOn) return dlScamWarning(context, serverModel.toggleService); // {MARK}\n")
