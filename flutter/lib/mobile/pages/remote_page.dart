@@ -709,7 +709,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget getBodyForMobile() {
     return Container(
         color: MyTheme.canvasColor,
-        child: Stack(children: () {
+        child: Stack(alignment: Alignment.topLeft, children: () { // DESKLINK-BRAND
           final paints = [
             ImagePaint(ffiModel: gFFI.ffiModel),
             Positioned(
@@ -783,7 +783,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       }
     }
     return Container(
-        color: MyTheme.canvasColor, child: Stack(children: paints));
+        color: MyTheme.canvasColor, child: Stack(alignment: Alignment.topLeft, children: paints)); // DESKLINK-BRAND
   }
 
   List<TTextMenu> _getMobileActionMenus() {
