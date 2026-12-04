@@ -1,0 +1,101 @@
+# DeskLink - Android flow test: an Android emulator (Persian) connects to a Linux DeskLink
+# desktop on the same runner, through the real server. Screenshots of every step go to the
+# release "desklink-android-shots" (shots.zip). Nothing is published to users.
+name: DeskLink - Android test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to test (e.g. v1.5.3-12)"
+        required: true
+      apk_run:
+        description: "Optional: run id of a desklink-release build to take the APK from instead"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          sparse-checkout: branding/ci
+
+      - name: Download builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
+          if [ -n "${{ inputs.apk_run }}" ]; then
+            gh run download "${{ inputs.apk_run }}" -R "${{ github.repository }}" -p '*x86_64*apk*' -D apk || true
+            find apk -name '*.apk' | head -1 | xargs -I{} cp {} app.apk
+          fi
+          [ -f app.apk ] || gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.apk' -O app.apk
+          ls -la deb app.apk
+
+      - name: Desktop peer (Linux, virtual screen)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool imagemagick dbus-x11 libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgl1 mesa-utils fonts-noto-core >/dev/null
+          sudo apt-get install -y -qq ./deb/$(ls deb | grep -v unattended | head -1) >/dev/null || sudo apt-get -f install -y -qq >/dev/null
+          BIN=""; for b in desklink DeskLink rustdesk; do command -v "$b" >/dev/null && { BIN=$b; break; }; done
+          echo "BIN=$BIN" >> $GITHUB_ENV
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          setsid nohup Xvfb :99 -screen 0 1920x1080x24 >/dev/null 2>&1 &
+          sleep 3
+          # a recognisable desktop: a terminal-like window with large text
+          setsid nohup xterm -geometry 120x40+100+100 -fa Monospace -fs 14 -e "watch -n1 date" >/dev/null 2>&1 &
+          setsid nohup dbus-launch $BIN --server > server.log 2>&1 &
+          sleep 8
+          setsid nohup dbus-launch $BIN > gui.log 2>&1 &
+          sleep 15
+          PW="Dl-Test-$RANDOM$RANDOM"
+          $BIN --password "$PW" || true
+          ID=$($BIN --get-id 2>/dev/null | tail -1 | tr -dc 0-9)
+          [ -n "$ID" ] || ID=$(grep -rhoP "^id = '\K[0-9]+" ~/.config/desklink ~/.config/DeskLink 2>/dev/null | head -1)
+          echo "desktop id: $ID"
+          echo "PEER_ID=$ID" >> $GITHUB_ENV
+          echo "PEER_PW=$PW" >> $GITHUB_ENV
+          mkdir -p shots; import -window root shots/d00-desktop.png
+          tail -20 server.log gui.log || true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator flow
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb root || true
+            sleep 3
+            adb shell "setprop persist.sys.locale fa-IR; setprop ctl.restart zygote" || true
+            sleep 40
+            bash branding/ci/android-flow.sh
+            DISPLAY=:99 import -window root shots/d99-desktop-end.png || true
+
+      - name: Upload shots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp server.log gui.log shots/ 2>/dev/null || true
+          zip -qr shots.zip shots
+          gh release view desklink-android-shots -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create desklink-android-shots -R "${{ github.repository }}" --prerelease \
+              --title "DeskLink Android test screenshots" --notes "Test screenshots, not a release."
+          gh release upload desklink-android-shots shots.zip --clobber -R "${{ github.repository }}"
