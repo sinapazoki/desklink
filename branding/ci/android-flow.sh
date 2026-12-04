@@ -16,21 +16,38 @@ tapt() {
 import re, sys, subprocess
 x = open('/tmp/u.xml', encoding='utf-8', errors='ignore').read()
 best = None
-for t in sys.argv[1:]:
+for exact in (True, False):
+  for t in sys.argv[1:]:
     for m in re.finditer(r'<node [^>]*?/?>', x):
         n = m.group(0)
-        txt = ' '.join(re.findall(r'(?:text|content-desc)="([^"]*)"', n))
+        vals = re.findall(r'(?:text|content-desc)="([^"]*)"', n)
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-        if t in txt and b:
+        hit = (t in vals) if exact else any(t in v for v in vals)
+        if hit and b:
             x1, y1, x2, y2 = map(int, b.groups())
             a = (x2 - x1) * (y2 - y1)
             if a > 0 and (best is None or a < best[0]):
                 best = (a, (x1 + x2) // 2, (y1 + y2) // 2, t)
     if best: break
+  if best: break
 if not best:
     print('NOT FOUND', sys.argv[1:]); sys.exit(1)
 print('tap', best[3], best[1], best[2])
 subprocess.run(['adb', 'shell', 'input', 'tap', str(best[1]), str(best[2])])
+PY
+}
+# tap at an offset (px) from the centre of the element whose text is exactly $1
+tapnear() {
+  dump
+  python3 - "$1" "$2" <<'PY'
+import re, sys, subprocess
+x = open('/tmp/u.xml', encoding='utf-8', errors='ignore').read()
+for m in re.finditer(r'<node [^>]*?/?>', x):
+    n = m.group(0)
+    if sys.argv[1] in re.findall(r'(?:text|content-desc)="([^"]*)"', n):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        subprocess.run(['adb', 'shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2 + int(sys.argv[2]))]); sys.exit(0)
+print('NOT FOUND', sys.argv[1]); sys.exit(1)
 PY
 }
 tapclass() {  # tap the first node of a class (e.g. android.widget.EditText)
@@ -56,10 +73,10 @@ for i in 1 2; do tapt 'Allow' 'اجازه' 'ALLOW' && shot prompt 3; done
 
 # ---- share this phone's screen
 tapt 'اشتراک' 'Share'; shot share 3
-tapt 'اجرای سرویس' 'Start service' 'شروع'; shot after-start 3
+tapnear 'اشتراک صفحه خاموش است' -200; shot after-start 3
 tapt 'موافقم' 'I Agree'; shot after-agree 4
 for i in 1 2 3 4; do
-  tapt 'Start now' 'START NOW' 'شروع' 'Allow' 'ALLOW' 'اجازه' 'OK' 'تأیید' && shot system-prompt 4 || break
+  tapt 'Start now' 'START NOW' 'Allow' 'ALLOW' 'اجازه دادن' 'شروع کنید' 'OK' 'تأیید' && shot system-prompt 4 || break
 done
 shot sharing 3
 
@@ -68,6 +85,8 @@ tapt 'اتصال' 'Connect'; shot connect-page 3
 tapclass android.widget.EditText; sleep 1
 adb shell input text "$ID"; shot id-typed 1
 adb shell input keyevent 66; shot connecting 6
+DISPLAY=:99 import -window root shots/d10-desktop-incoming.png || true
+DISPLAY=:99 xdotool search --name '' getwindowname %@ 2>/dev/null | sort -u | head -20 > shots/d10-windows.txt || true
 tapclass android.widget.EditText && { adb shell input text "$PW"; sleep 1; adb shell input keyevent 66; }
 shot password 4
 tapt 'تأیید' 'OK'; shot remote-3s 3
