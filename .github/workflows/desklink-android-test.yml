@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp server.log gui.log shots/ 2>/dev/null || true
-          cat ~/.local/share/logs/*/server/*.log 2>/dev/null | tail -300 > shots/rd-server.log || true
+          cat ~/.local/share/logs/*/server/*.log 2>/dev/null | grep -v "audio service" | tail -400 > shots/rd-server.log || true
           cat ~/.config/desklink/*.toml > shots/rd-config.txt 2>/dev/null || true
           zip -qr shots.zip shots
           gh release view desklink-android-shots -R "${{ github.repository }}" >/dev/null 2>&1 || \
