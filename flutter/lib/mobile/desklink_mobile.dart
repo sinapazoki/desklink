@@ -439,12 +439,6 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
           child: Row(children: [
             Image.asset('assets/icon.png',
                 height: 30, errorBuilder: (_, __, ___) => const SizedBox()),
-            const SizedBox(width: 10),
-            Text('DeskLink',
-                style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    color: DLC.text(context))),
             const Spacer(),
             InkWell(
               borderRadius: BorderRadius.circular(14),
