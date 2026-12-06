@@ -1,0 +1,78 @@
+name: DeskLink - server diag
+# Runs the released Linux app against each DeskLink server, over UDP and over TCP only,
+# and keeps its logs, to see which combinations register with the ID server.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.5.3-17)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb dbus-x11 netcat-openbsd >/dev/null
+          sudo apt-get install -y -qq ./deb/$(ls deb | grep -v unattended | head -1) >/dev/null || sudo apt-get -f install -y -qq >/dev/null
+          sudo systemctl stop desklink rustdesk 2>/dev/null || true
+          BIN=""; for b in desklink DeskLink rustdesk; do command -v "$b" >/dev/null && { BIN=$b; break; }; done
+          echo "BIN=$BIN" >> $GITHUB_ENV
+
+      - name: Reachability
+        run: |
+          for h in panel.desklink.ir sg.desklink.ir; do
+            for p in 21115 21116 21117; do
+              nc -z -w5 $h $p && echo "$h:$p tcp OK" || echo "$h:$p tcp FAIL"
+            done
+          done | tee reach.txt
+
+      - name: Cases
+        run: |
+          export DISPLAY=:99
+          setsid nohup Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
+          sleep 2
+          KEY='8MOpzBglQj8J5hVIf1R2KRqJLrfFhyK1ERU0H0Dixgo='
+          mkdir -p out
+          run_case() {  # name host udp_off gateway
+            local name=$1 host=$2 udpoff=$3 gw=$4
+            pkill -f "$BIN" 2>/dev/null || true; sleep 2
+            rm -rf ~/.config/desklink ~/.config/DeskLink ~/.local/share/logs
+            for d in ~/.config/desklink ~/.config/DeskLink; do
+              mkdir -p $d
+              for n in DeskLink desklink; do
+                printf "[options]\ncustom-rendezvous-server = '%s'\nkey = '%s'\ndisable-udp = '%s'\ndesklink-gateway = '%s'\n" \
+                  "$host" "$KEY" "$udpoff" "$gw" > $d/${n}2.toml
+              done
+            done
+            setsid nohup dbus-launch $BIN --server > out/$name-stdout.log 2>&1 &
+            sleep 45
+            find ~/.local/share/logs -name '*.log' -exec cat {} + > out/$name.log 2>/dev/null || true
+            cat ~/.config/desklink/*.toml ~/.config/DeskLink/*.toml > out/$name-config.txt 2>/dev/null || true
+            echo "== $name: $(grep -ciE 'register|Rendezvous|connected' out/$name.log) lines"
+            grep -iE 'rendezvous|register|tcp|udp|timeout|fail|error|key' out/$name.log | head -25
+          }
+          run_case iran-udp panel.desklink.ir N N
+          run_case iran-tcp panel.desklink.ir Y N
+          run_case sg-udp sg.desklink.ir N sg.desklink.ir
+          run_case sg-tcp sg.desklink.ir Y sg.desklink.ir
+          cp reach.txt out/
+
+      - name: Upload
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && zip -q ../diag.zip * && cd ..
+          gh release view desklink-diag -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create desklink-diag -R "${{ github.repository }}" --prerelease -t "diag" -n "diagnostics"
+          gh release upload desklink-diag diag.zip -R "${{ github.repository }}" --clobber
