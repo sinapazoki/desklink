@@ -21,6 +21,9 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/file_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
+import '../../common/widgets/desklink_ui.dart'; // DESKLINK-BRAND
+
+part 'desklink_cm.dart'; // DESKLINK-BRAND
 
 /// Set only by this window's own close control, and only once the user has confirmed. Any other
 /// way the window can go - a session logout closing every window, the window manager, a native
@@ -362,7 +365,7 @@ class ConnectionManagerState extends State<ConnectionManager>
 
 Widget buildConnectionCard(Client client) {
   return Consumer<ServerModel>(
-    builder: (context, value, child) => Column(
+    builder: (context, value, child) => _dlCmBg(context, Column( // DESKLINK-BRAND
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
       key: ValueKey(client.id),
@@ -381,7 +384,7 @@ Widget buildConnectionCard(Client client) {
           ),
         )
       ],
-    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
+    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0)), // DESKLINK-BRAND
   );
 }
 
@@ -455,6 +458,7 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (_dlCm) return _dlHeader(context); // DESKLINK-BRAND
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
@@ -627,6 +631,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,
       {required bool canModify}) {
+    if (_dlCm) return _dlPermTile(enabled, iconData, onTap, tooltipText, canModify); // DESKLINK-BRAND
     return Tooltip(
       message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
       waitDuration: Duration.zero,
@@ -668,15 +673,16 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
             'N';
     return Container(
       width: double.infinity,
-      height: 160.0,
+      height: _dlCm ? 262.0 : 160.0, // DESKLINK-BRAND
       margin: EdgeInsets.all(5.0),
       padding: EdgeInsets.all(5.0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
-        color: Theme.of(context).colorScheme.background,
+        color: _dlCm ? DLC.glass2(context) : Theme.of(context).colorScheme.background, // DESKLINK-BRAND
+        border: _dlCm ? Border.all(color: DLC.stroke(context)) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withOpacity(_dlCm ? 0.0 : 0.2),
             spreadRadius: 1,
             blurRadius: 1,
             offset: Offset(0, 1.5),
@@ -688,14 +694,15 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
         children: [
           Text(
             translate("Permissions"),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: _dlCm ? 13 : 16, fontWeight: FontWeight.bold), // DESKLINK-BRAND
             textAlign: TextAlign.center,
           ).marginOnly(left: 4.0, bottom: 8.0),
           Expanded(
             child: GridView.count(
-              crossAxisCount: crossAxisCount,
+              crossAxisCount: _dlCm ? 1 : crossAxisCount, // DESKLINK-BRAND
+              childAspectRatio: _dlCm ? 7.0 : 1.0,
               padding: EdgeInsets.symmetric(horizontal: spacing),
-              mainAxisSpacing: spacing,
+              mainAxisSpacing: _dlCm ? 0 : spacing,
               crossAxisSpacing: spacing,
               children: client.type_() == ClientType.camera
                   ? [
@@ -1154,14 +1161,14 @@ class _CmControlPanel extends StatelessWidget {
       textWidget = Expanded(
         child: Text(
           translate(text),
-          style: TextStyle(color: textColor),
+          style: TextStyle(color: textColor, fontWeight: _dlCm ? FontWeight.w700 : null), // DESKLINK-BRAND
           textAlign: TextAlign.center,
         ),
       );
     }
-    final borderRadius = BorderRadius.circular(10.0);
+    final borderRadius = BorderRadius.circular(_dlCm ? 13.0 : 10.0); // DESKLINK-BRAND
     final btn = Container(
-      height: 28,
+      height: _dlCm ? 44 : 28, // DESKLINK-BRAND
       decoration: BoxDecoration(
           color: color, borderRadius: borderRadius, border: border),
       child: InkWell(

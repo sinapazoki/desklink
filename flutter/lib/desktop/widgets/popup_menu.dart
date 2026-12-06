@@ -149,8 +149,11 @@ abstract class MenuEntryBase<T> {
   });
   List<mod_menu.PopupMenuEntry<T>> build(BuildContext context, MenuConfig conf);
 
-  enabledStyle(BuildContext context) => TextStyle(
-      color: Theme.of(context).textTheme.titleLarge?.color,
+  enabledStyle(BuildContext context) => TextStyle( // DESKLINK-BRAND
+      fontFamily: 'Vazirmatn',
+      color: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFEAF1F0)
+          : const Color(0xFF11201F),
       fontSize: MenuConfig.fontSize,
       fontWeight: FontWeight.normal);
   disabledStyle() => TextStyle(
