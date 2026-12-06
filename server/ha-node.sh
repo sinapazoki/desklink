@@ -128,6 +128,7 @@ do_sync() {  # copy keys + panel data from the main server (only while forwardin
      rsync -a -e "${ssh[*]}" "root@$ip:/opt/desklink/rdpanel.env" "$DIR/rdpanel.env.main"; then
     sed -e "s|^RELAY=.*|RELAY=$MY|" -e "s|^RDPANEL_PUBLIC_URL=.*|RDPANEL_PUBLIC_URL=https://$MY|" \
         "$DIR/rdpanel.env.main" > "$DIR/rdpanel.env"
+    rsync -a -e "${ssh[*]}" "root@$ip:/opt/desklink/servers.json" "$DIR/servers.json" 2>/dev/null || true
     date +%s > "$DIR/.last-sync"
     log "sync ok from $main"
   else
