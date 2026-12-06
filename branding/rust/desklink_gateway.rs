@@ -11,13 +11,14 @@ pub fn route(addr: String) -> String {
     if GATEWAY_HOST.is_empty() || Config::get_option("desklink-gateway") != "Y" {
         return addr;
     }
-    match addr.rsplit_once(':') {
+    let routed = match addr.rsplit_once(':') {
         Some((host, port))
             if host.eq_ignore_ascii_case(PRIMARY_HOST)
                 || (!PRIMARY_IP.is_empty() && host == PRIMARY_IP) =>
         {
-            format!("{GATEWAY_HOST}:{port}")
+            Some(format!("{GATEWAY_HOST}:{port}"))
         }
-        _ => addr,
-    }
+        _ => None,
+    };
+    routed.unwrap_or(addr)
 }
