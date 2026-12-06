@@ -2,6 +2,8 @@
 // screen previews, filter chips, page header, connection history.
 
 export 'desklink_wol.dart';
+export 'desklink_net.dart';
+import 'desklink_net.dart';
 import 'desklink_wol.dart';
 import 'dart:async';
 import 'dart:convert';

@@ -69,6 +69,10 @@ jobs:
             # icon rail: right side in Persian, left in English; window title bar ~30 px
             if [ "$tag" = fa-dark ]; then X=1241; else X=39; fi
             click $X 186; shoot "$tag-2-devices"
+            if [ "$tag" = fa-dark ]; then CX=945; else CX=152; fi
+            xdotool mousemove $CX 230 click 3; shoot "$tag-2b-menu"
+            xdotool key Escape; sleep 1
+            xdotool mousemove $CX 230; sleep 1; shoot "$tag-2c-hover"
             click $X 242; shoot "$tag-3-book"
             click $X 298; shoot "$tag-4-history"
             click $X 762; sleep 4; shoot "$tag-5-settings"

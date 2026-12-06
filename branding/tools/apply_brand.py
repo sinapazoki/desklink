@@ -365,6 +365,26 @@ def patch_desklink_update(p: Patcher, b: dict):
               "    }\n")
 
 
+
+def patch_desklink_gateway(p: Patcher, b: dict):
+    # Relay addresses go through the gateway server while the app uses it (see the .rs).
+    src = (BRAND_DIR / "rust" / "desklink_gateway.rs").read_text(encoding="utf-8")
+    (p.root / "src" / "desklink_gateway.rs").write_text(
+        src.replace("__DESKLINK_HOST__", b["SERVER_HOST"])
+           .replace("__DESKLINK_IP__", b.get("SERVER_IP", ""))
+           .replace("__DESKLINK_GATEWAY__", b.get("GATEWAY_HOST", "")), encoding="utf-8")
+    p.changed += 1
+    p.replace("src/lib.rs", "mod rendezvous_mediator;\n",
+              f"mod rendezvous_mediator;\npub mod desklink_gateway; // {MARK}\n")
+    p.replace("src/client.rs",
+              "        let relay_server = check_port(relay_server, RELAY_PORT);\n",
+              "        let relay_server = check_port(relay_server, RELAY_PORT);\n"
+              f"        let relay_server = crate::desklink_gateway::route(relay_server); // {MARK}\n")
+    p.replace("src/server.rs",
+              "    let relay_server = crate::check_port(relay_server, RELAY_PORT);\n",
+              "    let relay_server = crate::check_port(relay_server, RELAY_PORT);\n"
+              f"    let relay_server = crate::desklink_gateway::route(relay_server); // {MARK}\n")
+
 def patch_android_id(p: Patcher, b: dict):
     # Own Android package id, so DeskLink installs beside (not over) official RustDesk.
     # Only applicationId changes; namespace and Kotlin packages stay as upstream.
@@ -483,6 +503,12 @@ def patch_desklink_peers(p: Patcher):
     # DeskLink peer cards with screen previews, chip filters and connection history.
     w = "flutter/lib/common/widgets/"
     p.copy(BRAND_DIR / "flutter" / "desklink_ui.dart", w + "desklink_ui.dart")
+    net = p.root / (w + "desklink_net.dart")
+    net.write_text((BRAND_DIR / "flutter" / "desklink_net.dart").read_text(encoding="utf-8")
+                   .replace("__DESKLINK_HOST__", BRAND[0]["SERVER_HOST"])
+                   .replace("__DESKLINK_GATEWAY__", BRAND[0].get("GATEWAY_HOST", ""))
+                   .replace("__DESKLINK_KEY__", BRAND[0]["SERVER_KEY"]), encoding="utf-8")
+    p.changed += 1
     wol = p.root / (w + "desklink_wol.dart")
     wol.write_text((BRAND_DIR / "flutter" / "desklink_wol.dart").read_text(encoding="utf-8")
                    .replace("__DESKLINK_API__", API_BASE[0]), encoding="utf-8")
@@ -765,6 +791,7 @@ def patch_desklink_install(p: Patcher):
 
 
 API_BASE = [""]  # set in main(); used by patch_desklink_peers
+BRAND = [{}]
 
 
 def main():
@@ -779,6 +806,7 @@ def main():
 
     b = load_brand(allow_placeholders=args.allow_placeholders)
     API_BASE[0] = b["API_URL"].rstrip("/")
+    BRAND[0] = b
     p = Patcher(root)
 
     out = root / "res" / "brand.json"
@@ -791,6 +819,7 @@ def main():
     patch_windows_install(p)
     patch_desklink_ui(p, b)
     patch_desklink_update(p, b)
+    patch_desklink_gateway(p, b)
     patch_android_id(p, b)
     patch_desklink_settings(p, b)
     patch_desklink_peers(p)
