@@ -966,7 +966,7 @@ Future<void> _dlSaveServers(List<_DLSrv> l) => bind.mainSetLocalOption(
 
 String _dlActiveHost() {
   final h = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
-  return h == _dlBrandHost || (dlNetGatewayHost.isNotEmpty && h == dlNetGatewayHost)
+  return h == _dlBrandHost || dlNetIsOurs(h)
       ? ''
       : h;
 }

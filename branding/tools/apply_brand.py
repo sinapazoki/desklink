@@ -366,13 +366,31 @@ def patch_desklink_update(p: Patcher, b: dict):
 
 
 
+def dl_servers_dart(b: dict) -> str:
+    """Dart list literal of [host, Persian label, English label] for the main server and
+    the backup servers, in priority order. GATEWAY_HOST is a comma list of
+    host=FaLabel/EnLabel entries; MAIN_LABEL labels the main server."""
+    def esc(x):
+        return x.replace("\\", "\\\\").replace("'", "\\'")
+    main_fa, _, main_en = b.get("MAIN_LABEL", "ایران/Iran").partition("/")
+    rows = [(b["SERVER_HOST"], main_fa, main_en or main_fa)]
+    for part in b.get("GATEWAY_HOST", "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        host, _, label = part.partition("=")
+        fa, _, en = (label or host).partition("/")
+        rows.append((host.strip(), fa.strip(), (en or fa).strip()))
+    return "[" + ", ".join(f"['{esc(h)}', '{esc(f)}', '{esc(e)}']" for h, f, e in rows) + "]"
+
+
 def patch_desklink_gateway(p: Patcher, b: dict):
     # Relay addresses go through the gateway server while the app uses it (see the .rs).
     src = (BRAND_DIR / "rust" / "desklink_gateway.rs").read_text(encoding="utf-8")
     (p.root / "src" / "desklink_gateway.rs").write_text(
         src.replace("__DESKLINK_HOST__", b["SERVER_HOST"])
            .replace("__DESKLINK_IP__", b.get("SERVER_IP", ""))
-           .replace("__DESKLINK_GATEWAY__", b.get("GATEWAY_HOST", "")), encoding="utf-8")
+           .replace("__DESKLINK_GATEWAY__", b.get("GATEWAY_HOST", "").split(",")[0].split("=")[0].strip()), encoding="utf-8")
     p.changed += 1
     p.replace("src/lib.rs", "mod rendezvous_mediator;\n",
               f"mod rendezvous_mediator;\npub mod desklink_gateway; // {MARK}\n")
@@ -519,7 +537,7 @@ def patch_desklink_peers(p: Patcher):
     net = p.root / (w + "desklink_net.dart")
     net.write_text((BRAND_DIR / "flutter" / "desklink_net.dart").read_text(encoding="utf-8")
                    .replace("__DESKLINK_HOST__", BRAND[0]["SERVER_HOST"])
-                   .replace("__DESKLINK_GATEWAY__", BRAND[0].get("GATEWAY_HOST", ""))
+                   .replace("__DESKLINK_SERVERS__", dl_servers_dart(BRAND[0]))
                    .replace("__DESKLINK_KEY__", BRAND[0]["SERVER_KEY"]), encoding="utf-8")
     p.changed += 1
     wol = p.root / (w + "desklink_wol.dart")
