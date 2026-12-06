@@ -869,7 +869,7 @@ class _DLServerChipState extends State<_DLServerChip> {
                 style: TextStyle(fontSize: 12.5, color: _DL.sub(context))),
           ),
           Obx(() => Text(
-              ' · ${dlNetText()}${dlNetViaGateway.value ? _DL.t(' · مسیر دوم', ' · route 2') : ''}',
+              ' · ${dlNetText()}',
               style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

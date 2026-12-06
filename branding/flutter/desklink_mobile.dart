@@ -466,9 +466,7 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 150),
                     child: Obx(() => Text(
-                        dlNetStatus.value == 1 && dlNetPing.value > 0
-                            ? '${_dlServerLabel()} · ${dlNum('${dlNetPing.value}')}ms'
-                            : '${_dlServerLabel()} · ${dlNetText()}',
+                        '${_dlServerLabel()} · ${dlNetText()}',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 11.5, color: DLC.sub(context)))),
