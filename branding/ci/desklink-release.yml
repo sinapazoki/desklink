@@ -1,0 +1,91 @@
+# DeskLink — step 2 (lives on the "desklink" branch, copied there by desklink-brand.yml).
+# Builds with RustDesk's own pipeline, then publishes the files under the DeskLink name.
+name: DeskLink - release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "desklink-build"
+
+  publish:
+    needs: build
+    # Some upstream jobs (macOS/iOS signing, exotic targets) fail without RustDesk's own secrets.
+    # Publish whatever Windows / Linux / Android files were built anyway.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect, rename and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APP=$(grep -E '^APP_NAME=' branding/brand.env | cut -d= -f2 | tr -d '\r" ')
+          VER=$(grep -m1 -E '^version *=' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dl out
+          # Only files uploaded by this run (desklink-build keeps older uploads too).
+          START=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" -q .run_started_at)
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/desklink-build" \
+            -q ".assets[] | select(.updated_at >= \"${START}\") | .name" > fresh.txt
+          grep -E '\.(exe|msi|apk|deb|rpm|AppImage|flatpak)$' fresh.txt > want.txt || true
+          [ -s want.txt ] || { echo "::error::no build files from this run in release desklink-build"; exit 1; }
+          while read -r n; do gh release download desklink-build -D dl -p "$n"; done < want.txt
+          for f in dl/*; do
+            b=$(basename "$f")
+            case "$b" in *sciter*|*.sig) continue ;; esac
+            # signed APKs replace the unsigned ones under the plain name
+            case "$b" in
+              *-signed.apk) b="${b%-signed.apk}.apk" ;;
+              *.apk) [ -f "dl/${b%.apk}-signed.apk" ] && continue ;;
+            esac
+            cp "$f" "out/${APP}-${b#rustdesk-}"
+          done
+          ls out >/dev/null 2>&1 && [ -n "$(ls out)" ] || { echo "::error::nothing to publish"; exit 1; }
+          # In-app update manifest (served by the DeskLink server from /update/)
+          BUILD=$(tr -dc '0-9' < branding/build_id 2>/dev/null || true)
+          EXE="out/${APP}-${VER}-x86_64.exe"
+          if [ -n "$BUILD" ] && [ -f "$EXE" ]; then
+            python3 - "$EXE" "$BUILD" "${VER}-${GITHUB_RUN_NUMBER}" "$APP" > out/latest.json <<'PY'
+          import hashlib, json, os, sys
+          exe, build, version, app = sys.argv[1:]
+          h = hashlib.sha256(open(exe, "rb").read()).hexdigest()
+          ver = version.rsplit("-", 1)[0]
+          android = {}
+          for abi in ("aarch64", "armv7", "x86_64"):
+              apk = f"out/{app}-{ver}-{abi}.apk"
+              if os.path.exists(apk):
+                  android[abi] = {"asset": os.path.basename(apk), "file": f"{app}-{build}-{abi}.apk",
+                                  "size": os.path.getsize(apk),
+                                  "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest()}
+          print(json.dumps({"build": int(build), "version": version,
+                            "file": f"{app}-{build}-x86_64.exe",
+                            "size": os.path.getsize(exe), "sha256": h, "notes": "",
+                            "android": android}))
+          PY
+          else
+            echo "::warning::no build_id or x86_64 exe; latest.json not made (in-app update skipped)"
+          fi
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          TAG="v${VER}-${GITHUB_RUN_NUMBER}"
+          {
+            echo "${APP} ${VER} — built from RustDesk ${VER} (AGPL-3.0) with DeskLink branding."
+            echo
+            echo "- Windows: the x86_64 .exe (portable; install from inside the app) or the .msi"
+            echo "- Android: the .apk for your phone (aarch64 fits almost all phones)"
+            echo "- Linux: .deb / .rpm / AppImage"
+            echo
+            echo "Check downloads with SHA256SUMS.txt."
+          } > notes.md
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "${APP} ${VER} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+          echo "Published release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          ls -1 out >> "$GITHUB_STEP_SUMMARY"
