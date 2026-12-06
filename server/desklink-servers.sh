@@ -9,7 +9,6 @@
 #   chmod +x /usr/local/sbin/desklink-servers && desklink-servers list
 set -euo pipefail
 F=/opt/desklink/servers.json
-SITE=/etc/nginx/sites-available/desklink
 [[ $EUID -eq 0 ]] || { echo "run as root (sudo)"; exit 1; }
 command -v python3 >/dev/null || apt-get install -y -qq python3 >/dev/null
 
@@ -24,24 +23,29 @@ J
 fi
 chmod 644 "$F"
 
-# Serve it (once) from the panel site.
-if [[ -f $SITE ]] && ! grep -q 'servers.json' "$SITE"; then
+# Serve it (once) from every DeskLink panel site (the ones with the /update/ location).
+for SITE in /etc/nginx/sites-enabled/*; do
+  [[ -f $SITE ]] || continue
+  grep -q 'location /update/' "$SITE" || continue
+  grep -q 'servers.json' "$SITE" && continue
   python3 - "$SITE" <<'P'
-import sys
-p = sys.argv[1]; s = open(p).read()
-block = '''    location = /servers.json {
+import os, sys
+p = os.path.realpath(sys.argv[1]); s = open(p).read()
+block = """    location = /servers.json {
         alias /opt/desklink/servers.json;
         default_type application/json;
         add_header Cache-Control "no-cache" always;
     }
 
-'''
-i = s.find("    location / {", s.find("listen 443"))
-if i < 0: sys.exit("could not find 'location /' in the 443 server block")
+"""
+i = s.find("    location / {", s.find("location /update/"))
+if i < 0: sys.exit(f"{p}: could not find 'location /' after /update/")
 open(p, "w").write(s[:i] + block + s[i:])
+print(f"added /servers.json to {p}")
 P
-  nginx -t -q && systemctl reload nginx && echo "nginx now serves /servers.json"
-fi
+  CHANGED=1
+done
+if [[ -n ${CHANGED:-} ]]; then nginx -t -q && systemctl reload nginx; fi
 
 edit() { python3 - "$F" "$@" <<'P'
 import json, sys
