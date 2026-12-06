@@ -180,11 +180,22 @@ Color dlNetColor() => dlNetStatus.value == 1
     ? const Color(0xFF22C58B)
     : (dlNetStatus.value == 0 ? const Color(0xFFE8B44C) : const Color(0xFFEB5050));
 
+/// Which DeskLink server is in use: Iran (main) or Singapore (gateway). Empty for a
+/// personal server.
+String dlNetPlace() {
+  final h = dlNetActiveHost();
+  if (dlNetGatewayHost.isNotEmpty && h == dlNetGatewayHost) {
+    return dlT('سنگاپور', 'Singapore');
+  }
+  return h == dlNetBrandHost ? dlT('ایران', 'Iran') : '';
+}
+
 String dlNetText() {
   if (dlNetStatus.value == 1) {
     final p = dlNetPing.value;
     final ms = p > 0 ? ' · ${dlNum('$p')}ms' : '';
-    return dlT('متصل', 'Online') + ms;
+    final place = dlNetPlace();
+    return dlT('متصل', 'Online') + ms + (place.isEmpty ? '' : ' · $place');
   }
   if (dlNetStatus.value == 0) return dlT('در حال اتصال…', 'Connecting…');
   return dlT('قطع است', 'Offline');
