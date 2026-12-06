@@ -385,6 +385,19 @@ def patch_desklink_gateway(p: Patcher, b: dict):
               "    let relay_server = crate::check_port(relay_server, RELAY_PORT);\n"
               f"    let relay_server = crate::desklink_gateway::route(relay_server); // {MARK}\n")
 
+
+def patch_desklink_menu(p: Patcher):
+    # Card / context menus: Persian text showed only its dots. Give the entries the app
+    # font and the theme's text colour explicitly instead of the large-title style.
+    p.replace("flutter/lib/desktop/widgets/popup_menu.dart",
+              "  enabledStyle(BuildContext context) => TextStyle(\n"
+              "      color: Theme.of(context).textTheme.titleLarge?.color,\n",
+              "  enabledStyle(BuildContext context) => TextStyle( // " + MARK + "\n"
+              "      fontFamily: 'Vazirmatn',\n"
+              "      color: Theme.of(context).brightness == Brightness.dark\n"
+              "          ? const Color(0xFFEAF1F0)\n"
+              "          : const Color(0xFF11201F),\n")
+
 def patch_android_id(p: Patcher, b: dict):
     # Own Android package id, so DeskLink installs beside (not over) official RustDesk.
     # Only applicationId changes; namespace and Kotlin packages stay as upstream.
@@ -820,6 +833,7 @@ def main():
     patch_desklink_ui(p, b)
     patch_desklink_update(p, b)
     patch_desklink_gateway(p, b)
+    patch_desklink_menu(p)
     patch_android_id(p, b)
     patch_desklink_settings(p, b)
     patch_desklink_peers(p)

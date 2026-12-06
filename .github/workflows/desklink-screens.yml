@@ -9,6 +9,10 @@ on:
       tag:
         description: "Release tag (e.g. v1.5.3-6)"
         required: true
+      deb_run:
+        description: "Optional: run id of a desklink-test-linux build to take the .deb from"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -21,7 +25,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
+          if [ -n "${{ inputs.deb_run }}" ]; then
+            gh run download "${{ inputs.deb_run }}" -R "${{ github.repository }}" -p '*x86_64.deb' -D debart
+            mkdir -p deb; find debart -type f -name '*.deb' -exec cp {} deb/ \;
+          else
+            gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*-x86_64.deb' -D deb
+          fi
           ls -la deb
 
       - name: Install
