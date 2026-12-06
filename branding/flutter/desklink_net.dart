@@ -17,6 +17,8 @@ const dlNetBrandHost = '__DESKLINK_HOST__';
 const dlNetGatewayHost = '__DESKLINK_GATEWAY__';
 const _dlNetKey = '__DESKLINK_KEY__';
 const _kGateway = 'desklink-gateway';
+const _kUdpOff = 'disable-udp'; // built-in option: talk to the ID server over TCP
+const _kUdpAuto = 'desklink-udp-auto'; // we turned UDP off ourselves
 
 /// 1 = connected, 0 = connecting, -1 = not connected.
 final RxInt dlNetStatus = 0.obs;
@@ -36,6 +38,9 @@ int _switchedBackAt = 0;
 int _returnBlockedUntil = 0;
 int _returnFails = 0;
 bool _switching = false;
+int _readySince = 0;
+// Set once TCP-only was needed in this run of the app: don't keep re-testing UDP.
+bool _netVpnLike = false;
 
 String _hostOnly(String s) {
   final h = s.trim();
@@ -111,13 +116,33 @@ Future<void> _failover(int st, int conns) async {
   if (!onGw) {
     if (st == 1) {
       _badSince = 0;
+      _readySince = _readySince == 0 ? now : _readySince;
+      // UDP was turned off by us: after 10 calm minutes try it again (if that fails,
+      // step 1 turns it off again within ~20 s).
+      if (bind.mainGetOptionSync(key: _kUdpAuto) == 'Y' &&
+          now - _readySince > 600000 &&
+          conns == 0 &&
+          !_netVpnLike) {
+        await _restoreUdp();
+      }
       if (_switchedBackAt > 0 && now - _switchedBackAt > 180000) {
         _returnFails = 0; // the main server held: forget earlier failed returns
         _switchedBackAt = 0;
       }
       return;
     }
+    _readySince = 0;
     if (_badSince == 0) _badSince = now;
+    // Step 1: many VPNs carry only TCP. Talk to the same server over TCP first.
+    if (now - _badSince >= 20000 &&
+        bind.mainGetOptionSync(key: _kUdpOff) != 'Y') {
+      await bind.mainSetOption(key: _kUdpOff, value: 'Y');
+      await bind.mainSetOption(key: _kUdpAuto, value: 'Y');
+      _netVpnLike = true;
+      _badSince = now; // give it a fresh 20-25 s before trying the gateway
+      return;
+    }
+    // Step 2: still nothing: go through the gateway (over TCP as well).
     if (now - _badSince < 25000 || now < _nextGatewayTry) return;
     if (await dlNetMeasure(dlNetGatewayHost) < 0) {
       _nextGatewayTry = now + 60000;
@@ -168,8 +193,14 @@ Future<void> _useGateway(bool on) async {
   }
 }
 
+Future<void> _restoreUdp() async {
+  await bind.mainSetOption(key: _kUdpOff, value: 'N');
+  await bind.mainSetOption(key: _kUdpAuto, value: 'N');
+}
+
 /// Before the user picks a server by hand: leave gateway mode cleanly.
 Future<void> dlNetLeaveGateway() async {
+  if (bind.mainGetOptionSync(key: _kUdpAuto) == 'Y') await _restoreUdp();
   if (bind.mainGetOptionSync(key: _kGateway) == 'Y') {
     await bind.mainSetOption(key: _kGateway, value: 'N');
   }
@@ -197,8 +228,10 @@ String dlNetText() {
     final place = dlNetPlace();
     return dlT('متصل', 'Online') + ms + (place.isEmpty ? '' : ' · $place');
   }
-  if (dlNetStatus.value == 0) return dlT('در حال اتصال…', 'Connecting…');
-  return dlT('قطع است', 'Offline');
+  final place = dlNetPlace();
+  final at = place.isEmpty ? '' : ' · $place';
+  if (dlNetStatus.value == 0) return dlT('در حال اتصال…', 'Connecting…') + at;
+  return dlT('قطع است', 'Offline') + at;
 }
 
 /// Status dot that pulses while connecting.
