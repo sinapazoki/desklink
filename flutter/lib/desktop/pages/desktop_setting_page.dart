@@ -27,6 +27,13 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../../common/widgets/desklink_ui.dart';
+import '../../common/formatter/id_formatter.dart';
+import '../widgets/tabbar_widget.dart';
+import 'dart:ui' as ui;
+
+part 'desklink_about.dart'; // DESKLINK-BRAND
+part 'desklink_settings.dart'; // DESKLINK-BRAND
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
@@ -276,6 +283,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (_dlSettingsOn) return _dlSettingsShell(context); // DESKLINK-BRAND
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       body: _buildBlock(
@@ -474,6 +482,11 @@ class _GeneralState extends State<_General> {
     }
 
     final isOptFixed = isOptionFixed(kCommConfKeyTheme);
+    if (_dlSettingsOn) { // DESKLINK-BRAND
+      return _Card(title: 'Theme', children: [
+        _dlThemeTiles(context, current, isOptFixed ? null : onChanged)
+      ]);
+    }
     return _Card(title: 'Theme', children: [
       _Radio<String>(context,
           value: 'light',
@@ -1030,6 +1043,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         controller: scrollController,
         child: Column(
           children: [
+            if (_dlSettingsOn) const _DLSecurityStatus(), // DESKLINK-BRAND
             _lock(locked, 'Unlock Security Settings', () {
               locked = false;
               setState(() => {});
@@ -1816,6 +1830,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     return ListView(controller: scrollController, children: [
+      const DLWolSettings(), // DESKLINK-BRAND
       _lock(locked, 'Unlock Network Settings', () {
         locked = false;
         setState(() => {});
@@ -2572,6 +2587,7 @@ class _About extends StatefulWidget {
 class _AboutState extends State<_About> {
   @override
   Widget build(BuildContext context) {
+    if (_dlAboutEnabled) return const _DLAbout(); // DESKLINK-BRAND
     return futureBuilder(future: () async {
       final license = await bind.mainGetLicense();
       final version = await bind.mainGetVersion();
@@ -2675,6 +2691,7 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
+  if (_dlSettingsOn) return _dlCard(title, children, title_suffix); // DESKLINK-BRAND
   return Row(
     children: [
       Flexible(
@@ -2753,6 +2770,10 @@ Widget _OptionCheckBox(
     enabled = false;
   }
 
+  if (_dlSettingsOn) { // DESKLINK-BRAND
+    return _dlOptionRow(context, label, key, ref,
+        enabled && !isOptFixed ? (v) => onChanged(v) : null, trailing, enabled);
+  }
   return GestureDetector(
     child: Obx(
       () => Row(
