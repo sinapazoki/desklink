@@ -1209,6 +1209,7 @@ class _DLServerSheetState extends State<_DLServerSheet> {
                 _opt(dlT('سرور DeskLink', 'DeskLink server'),
                     dlT('پیش‌فرض، بدون نیاز به تنظیم', 'Default, nothing to set up'),
                     _active.isEmpty, () => _use(null)),
+                if (_active.isEmpty) const DLNetRoutePicker(),
                 for (final s in _list)
                   _opt(s.name, s.host, _active == s.host, () => _use(s),
                       onDelete: () => _remove(s)),

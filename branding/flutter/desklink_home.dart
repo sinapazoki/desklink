@@ -1171,6 +1171,7 @@ class _DLServerDialogState extends State<_DLServerDialog> {
                             'Default, nothing to set up'),
                         _active.isEmpty,
                         () => _select(null)),
+                    if (_active.isEmpty) const DLNetRoutePicker(),
                     for (final s in _list)
                       _option(s.name, s.host, _active == s.host,
                           () => _select(s),
