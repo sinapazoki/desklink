@@ -471,7 +471,7 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
                             : '${_dlServerLabel()} · ${dlNetText()}',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 11.5, color: DLC.sub(context))))),
+                            fontSize: 11.5, color: DLC.sub(context)))),
                   ),
                   Icon(Icons.expand_more_rounded,
                       size: 15, color: DLC.mute(context)),
