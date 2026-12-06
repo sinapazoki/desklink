@@ -36,11 +36,12 @@ Widget _dlGlassBar(BorderRadius radius, Widget child) {
         filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xA00E1618),
+            color: const Color(0xE60E1618),
             borderRadius: radius,
             border: Border.all(color: const Color(0x1FFFFFFF)),
           ),
-          child: child,
+          // Always the dark look: in light mode the white icons were invisible.
+          child: Theme(data: MyTheme.darkTheme, child: child),
         ),
       ),
     ),

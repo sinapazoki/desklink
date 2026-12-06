@@ -412,6 +412,7 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
     dlStartPeers();
     dlAndroidUpdateCheck(context);
     dlWolStart();
+    dlNetStart();
   }
 
   @override
@@ -460,14 +461,17 @@ class _DLMobileConnectPageState extends State<DLMobileConnectPage>
                   border: Border.all(color: DLC.stroke(context)),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.dns_rounded, size: 13, color: DLC.sub(context)),
+                  dlNetDot(size: 8),
                   const SizedBox(width: 6),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 110),
-                    child: Text(_dlServerLabel(),
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: Obx(() => Text(
+                        dlNetStatus.value == 1 && dlNetPing.value > 0
+                            ? '${_dlServerLabel()} · ${dlNum('${dlNetPing.value}')}ms'
+                            : '${_dlServerLabel()} · ${dlNetText()}',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 11.5, color: DLC.sub(context))),
+                            fontSize: 11.5, color: DLC.sub(context))))),
                   ),
                   Icon(Icons.expand_more_rounded,
                       size: 15, color: DLC.mute(context)),
@@ -964,7 +968,9 @@ Future<void> _dlSaveServers(List<_DLSrv> l) => bind.mainSetLocalOption(
 
 String _dlActiveHost() {
   final h = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
-  return h == _dlBrandHost ? '' : h;
+  return h == _dlBrandHost || (dlNetGatewayHost.isNotEmpty && h == dlNetGatewayHost)
+      ? ''
+      : h;
 }
 
 String _dlServerLabel() {
@@ -1010,6 +1016,7 @@ class _DLServerSheetState extends State<_DLServerSheet> {
 
   Future<void> _use(_DLSrv? s) async {
     setState(() => _busy = true);
+    await dlNetLeaveGateway();
     await setServerConfig(
         null,
         null,

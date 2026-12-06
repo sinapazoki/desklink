@@ -509,6 +509,7 @@ class _DLRecentGridState extends State<_DLRecentGrid> {
     gFFI.recentPeersModel.addListener(_onPeers);
     bind.mainLoadRecentPeers();
     dlWolStart();
+    dlNetStart();
   }
 
   @override
@@ -813,10 +814,14 @@ Future<void> _dlSaveServers(List<_DLServer> list) => bind.mainSetLocalOption(
 /// Host currently used; '' means the built-in DeskLink server.
 String _dlActiveHost() {
   final h = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
-  return h == _dlBrandHost ? '' : h;
+  // The automatic second way in (gateway) is still the DeskLink server.
+  return h == _dlBrandHost || (dlNetGatewayHost.isNotEmpty && h == dlNetGatewayHost)
+      ? ''
+      : h;
 }
 
 Future<void> _dlUse(_DLServer? s) async {
+  await dlNetLeaveGateway();
   await setServerConfig(
       null,
       null,
@@ -855,14 +860,20 @@ class _DLServerChipState extends State<_DLServerChip> {
           border: Border.all(color: _DL.stroke(context)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.dns_rounded, size: 16, color: _DL.acc(context)),
-          const SizedBox(width: 7),
+          dlNetDot(size: 9),
+          const SizedBox(width: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
             child: Text(label,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12.5, color: _DL.sub(context))),
           ),
+          Obx(() => Text(
+              ' · ${dlNetText()}${dlNetViaGateway.value ? _DL.t(' · مسیر دوم', ' · route 2') : ''}',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: dlNetColor()))),
           const SizedBox(width: 4),
           Icon(Icons.expand_more_rounded, size: 16, color: _DL.mute(context)),
         ]),
