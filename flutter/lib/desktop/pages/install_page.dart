@@ -11,6 +11,10 @@ import 'package:get/get.dart';
 import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:flutter_hbb/common/widgets/desklink_ui.dart';
+import 'dart:ui' as ui;
+
+part 'desklink_install.dart'; // DESKLINK-BRAND
 
 class InstallPage extends StatefulWidget {
   const InstallPage({Key? key}) : super(key: key);
@@ -47,7 +51,7 @@ class _InstallPageState extends State<InstallPage> {
       enableResizeEdges: windowManagerEnableResizeEdges,
       child: Container(
         child: Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.background,
+            backgroundColor: DLC.bg(context), // DESKLINK-BRAND
             body: DesktopTab(controller: tabController)),
       ),
     );
@@ -155,6 +159,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
 
   @override
   Widget build(BuildContext context) {
+    if (_dlInstallOn) return _dlInstallBody(context); // DESKLINK-BRAND
     final double em = 13;
     final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
     return Scaffold(
