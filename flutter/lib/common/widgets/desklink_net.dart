@@ -23,7 +23,8 @@ const _kGateway = 'desklink-gateway'; // backup host in use ('' / 'N' = main ser
 const _kUdpOff = 'disable-udp'; // built-in option: talk to the ID server over TCP
 const _kUdpAuto = 'desklink-udp-auto'; // we turned UDP off ourselves
 const _kRoute = 'desklink-route'; // '' = automatic, or the host chosen by hand
-const _kList = 'desklink-servers'; // last servers.json seen
+const _kList = 'desklink-server-list'; // last servers.json seen
+const _kPersonal = 'desklink-servers'; // the user's own servers (home pages)
 
 final String dlNetGatewayHost = _dlNetBuiltIn.length > 1 ? _dlNetBuiltIn[1][0] : '';
 
@@ -122,8 +123,33 @@ String dlNetActiveHost() {
   return h.isEmpty ? dlNetBrandHost : h;
 }
 
+/// Version 18 kept servers.json under the personal-servers key: take those entries out.
+Future<void> _dlNetCleanPersonal() async {
+  try {
+    final raw = bind.mainGetLocalOption(key: _kPersonal);
+    if (raw.isEmpty) return;
+    final list = jsonDecode(raw) as List;
+    final keep = list
+        .where((e) => e is Map && !e.containsKey('fa') && !(dlNetIsOurs('${e['host']}') && '${e['key'] ?? ''}'.isEmpty))
+        .toList();
+    if (keep.length != list.length) {
+      await bind.mainSetLocalOption(key: _kPersonal, value: jsonEncode(keep));
+    }
+  } catch (_) {}
+}
+
+/// Each start begins on the main server, chosen automatically (unless a personal server
+/// is in use); it moves on only if the main server doesn't answer.
+Future<void> _dlNetStartOnMain() async {
+  await _dlNetCleanPersonal();
+  if (!dlNetIsOurs(dlNetActiveHost())) return;
+  if (dlNetRoute().isNotEmpty) await bind.mainSetLocalOption(key: _kRoute, value: '');
+  if (dlNetActiveHost() != dlNetBrandHost) await _useServer(dlNetBrandHost);
+}
+
 void dlNetStart() {
   if (_netTimer != null) return;
+  _dlNetStartOnMain();
   _netTimer = Timer.periodic(const Duration(seconds: 3), (_) => _netLoop());
   _netLoop();
   _dlNetRefreshList();
