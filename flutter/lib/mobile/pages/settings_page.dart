@@ -23,6 +23,7 @@ import '../widgets/dialog.dart';
 import 'home_page.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import 'scan_page.dart';
+import '../desklink_mobile.dart'; // DESKLINK-BRAND
 
 class SettingsPage extends StatefulWidget implements PageShape {
   @override
@@ -734,6 +735,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final hideSecuritySettings =
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
     final settings = SettingsList(
+      lightTheme: dlMobileOn ? dlSettingsTheme(false) : null, // DESKLINK-BRAND
+      darkTheme: dlMobileOn ? dlSettingsTheme(true) : null,
       sections: [
         customClientSection,
         if (!bind.isDisableAccount())
@@ -765,6 +768,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               ),
             ],
           ),
+        if (dlMobileOn && isAndroid) dlWolMobileSection(), // DESKLINK-BRAND
         SettingsSection(title: Text(translate("Settings")), tiles: [
           if (!disabledSettings && !_hideNetwork && !_hideServer)
             SettingsTile(
