@@ -13,6 +13,8 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/desklink_ui.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
+import 'package:flutter_hbb/common/widgets/login.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// [host, Persian label, English label]: the main server first, then the backup servers.
 const List<List<String>> _dlNetBuiltIn = __DESKLINK_SERVERS__;
@@ -150,6 +152,8 @@ Future<void> _dlNetStartOnMain() async {
 void dlNetStart() {
   if (_netTimer != null) return;
   _dlNetStartOnMain();
+  _dlPolicyLoad();
+  _dlPolicyFetch();
   _netTimer = Timer.periodic(const Duration(seconds: 3), (_) => _netLoop());
   _netLoop();
   _dlNetRefreshList();
@@ -189,6 +193,8 @@ Future<void> _netLoop() async {
   } catch (_) {}
   if (_netTick % 2 == 1 || dlNetPing.value == -2) await dlNetMeasureAll();
   if (_netTick % 200 == 0) _dlNetRefreshList();
+  if (_netTick % 200 == 0) _dlPolicyFetch();
+  _dlPolicyApply();
   // Connected when the ID server says so, or when the server in use answers: on phones
   // the ID server is only used while screen sharing is on, but connecting out still works.
   final p = dlNetPing.value;
@@ -309,16 +315,12 @@ Future<void> _useServer(String host) async {
   try {
     final main = host == dlNetBrandHost;
     await bind.mainSetOption(key: _kGateway, value: main ? 'N' : host);
-    await setServerConfig(
-        null,
-        null,
-        main
-            ? ServerConfig()
-            : ServerConfig(
-                idServer: host,
-                relayServer: host,
-                apiServer: 'https://$host',
-                key: _dlNetKey));
+    // Set the options directly: setServerConfig() signs the user out when the API server
+    // changes, but every DeskLink server reaches the same panel, so the sign-in stays valid.
+    await bind.mainSetOption(key: 'custom-rendezvous-server', value: main ? '' : host);
+    await bind.mainSetOption(key: 'relay-server', value: main ? '' : host);
+    await bind.mainSetOption(key: 'api-server', value: main ? '' : 'https://$host');
+    await bind.mainSetOption(key: 'key', value: main ? '' : _dlNetKey);
     _missed = 0;
     _mainGood = 0;
     dlNetViaGateway.value = !main;
@@ -633,5 +635,201 @@ class _DLNetRoutePickerState extends State<DLNetRoutePicker> {
         ),
       );
     });
+  }
+}
+
+
+// ---------------------------------------------------------------- account and version rules
+// https://<server>/update/config.json (written on the main server with desklink-servers):
+//   {"require_login": false, "min_build": 0, "signup_url": "", "update_url": ""}
+// require_login: the app can't be used without signing in. min_build: older apps must
+// update first. Both are off until the server turns them on; personal servers are exempt.
+
+const int _dlAppBuild = __DESKLINK_BUILD__;
+const _kPolicy = 'desklink-policy';
+Map<String, dynamic> _dlPolicy = {};
+bool _dlGateShown = false;
+
+void _dlPolicyLoad() {
+  try {
+    final raw = bind.mainGetLocalOption(key: _kPolicy);
+    if (raw.isNotEmpty) _dlPolicy = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+  } catch (_) {}
+}
+
+Future<void> _dlPolicyFetch() async {
+  for (final h in [dlNetActiveHost(), dlNetBrandHost].toSet()) {
+    if (!dlNetIsOurs(h)) continue;
+    try {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+      final req = await c.getUrl(Uri.parse('https://$h/update/config.json'));
+      final res = await req.close().timeout(const Duration(seconds: 6));
+      final raw = await res.transform(utf8.decoder).join();
+      c.close(force: true);
+      if (res.statusCode == 404) {
+        // No rules on the server: nothing is required.
+        _dlPolicy = {};
+        await bind.mainSetLocalOption(key: _kPolicy, value: '');
+        _dlPolicyApply();
+        return;
+      }
+      if (res.statusCode != 200) continue;
+      final m = jsonDecode(raw);
+      if (m is! Map) continue;
+      _dlPolicy = Map<String, dynamic>.from(m);
+      await bind.mainSetLocalOption(key: _kPolicy, value: raw);
+      _dlPolicyApply();
+      return;
+    } catch (_) {}
+  }
+}
+
+bool _dlSignedIn() =>
+    gFFI.userModel.isLogin || bind.mainGetLocalOption(key: 'access_token').isNotEmpty;
+
+/// 'update', 'login' or '' (nothing required).
+String _dlGateReason() {
+  if (!dlNetIsOurs(dlNetActiveHost())) return '';
+  final minBuild = (_dlPolicy['min_build'] as num?)?.toInt() ?? 0;
+  if (_dlAppBuild > 0 && minBuild > _dlAppBuild) return 'update';
+  if (_dlPolicy['require_login'] == true && !_dlSignedIn()) return 'login';
+  return '';
+}
+
+void _dlPolicyApply() {
+  final reason = _dlGateReason();
+  final nav = globalKey.currentState;
+  if (nav == null) return;
+  if (reason.isNotEmpty && !_dlGateShown) {
+    _dlGateShown = true;
+    nav
+        .push(PageRouteBuilder(
+          settings: const RouteSettings(name: '/desklink-gate'),
+          opaque: true,
+          pageBuilder: (_, __, ___) => const _DLGate(),
+        ))
+        .whenComplete(() => _dlGateShown = false);
+  } else if (reason.isEmpty && _dlGateShown) {
+    nav.popUntil((r) => r.settings.name != '/desklink-gate');
+  }
+}
+
+class _DLGate extends StatefulWidget {
+  const _DLGate();
+  @override
+  State<_DLGate> createState() => _DLGateState();
+}
+
+class _DLGateState extends State<_DLGate> {
+  String _status = '';
+  Timer? _poll;
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _update() async {
+    final url = '${_dlPolicy['update_url'] ?? ''}'.trim();
+    if (isWindows) {
+      // Same installer as the update banner.
+      setState(() => _status = dlT('در حال دریافت نسخه‌ی جدید…', 'Downloading the new version…'));
+      await bind.mainSetCommon(key: 'desklink-update-install', value: '');
+      _poll?.cancel();
+      _poll = Timer.periodic(const Duration(seconds: 1), (_) {
+        final s = bind.mainGetCommonSync(key: 'desklink-update-status');
+        if (!mounted) return;
+        if (s.startsWith('error:')) {
+          _poll?.cancel();
+          setState(() => _status = dlT('دریافت نشد. دوباره امتحان کنید.', 'Download failed. Try again.'));
+          if (url.startsWith('https://')) launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        }
+      });
+      return;
+    }
+    launchUrl(
+        Uri.parse(url.startsWith('https://') ? url : 'https://github.com/sinapazoki/desklink/releases/latest'),
+        mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = _dlGateReason();
+    final update = reason == 'update';
+    final signup = '${_dlPolicy['signup_url'] ?? ''}'.trim();
+    final msg = '${_dlPolicy[dlFa ? 'message_fa' : 'message_en'] ?? ''}'.trim();
+    return WillPopScope(
+      onWillPop: () async => false,
+      child: Directionality(
+        textDirection: dlDir,
+        child: Scaffold(
+          backgroundColor: DLC.bg(context),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Image.asset('assets/icon.png', height: 56, errorBuilder: (_, __, ___) => const SizedBox()),
+                  const SizedBox(height: 18),
+                  Text(
+                      update
+                          ? dlT('نسخه‌ی جدید لازم است', 'An update is required')
+                          : dlT('ورود به حساب', 'Sign in to continue'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: DLC.text(context))),
+                  const SizedBox(height: 8),
+                  Text(
+                      msg.isNotEmpty
+                          ? msg
+                          : (update
+                              ? dlT('این نسخه‌ی DeskLink دیگر پشتیبانی نمی‌شود. برای ادامه، نسخه‌ی جدید را نصب کنید.',
+                                  'This version of DeskLink is no longer supported. Install the new version to continue.')
+                              : dlT('برای استفاده از DeskLink وارد حساب خود شوید یا حساب بسازید.',
+                                  'Sign in or create an account to use DeskLink.')),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13.5, height: 1.6, color: DLC.sub(context))),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: DLC.accent,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      onPressed: () async {
+                        if (update) {
+                          await _update();
+                        } else {
+                          await loginDialog();
+                          _dlPolicyApply();
+                        }
+                      },
+                      child: Text(update ? dlT('دریافت نسخه‌ی جدید', 'Get the new version') : dlT('ورود', 'Sign in'),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  if (!update && signup.startsWith('https://')) ...[
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => launchUrl(Uri.parse(signup), mode: LaunchMode.externalApplication),
+                      child: Text(dlT('ساخت حساب جدید', 'Create an account'),
+                          style: TextStyle(fontSize: 14, color: DLC.acc(context))),
+                    ),
+                  ],
+                  if (_status.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(_status, style: TextStyle(fontSize: 12.5, color: DLC.mute(context))),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -538,7 +538,8 @@ def patch_desklink_peers(p: Patcher):
     net.write_text((BRAND_DIR / "flutter" / "desklink_net.dart").read_text(encoding="utf-8")
                    .replace("__DESKLINK_HOST__", BRAND[0]["SERVER_HOST"])
                    .replace("__DESKLINK_SERVERS__", dl_servers_dart(BRAND[0]))
-                   .replace("__DESKLINK_KEY__", BRAND[0]["SERVER_KEY"]), encoding="utf-8")
+                   .replace("__DESKLINK_KEY__", BRAND[0]["SERVER_KEY"])
+                   .replace("__DESKLINK_BUILD__", str(build_id())), encoding="utf-8")
     p.changed += 1
     wol = p.root / (w + "desklink_wol.dart")
     wol.write_text((BRAND_DIR / "flutter" / "desklink_wol.dart").read_text(encoding="utf-8")
