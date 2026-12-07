@@ -309,16 +309,12 @@ Future<void> _useServer(String host) async {
   try {
     final main = host == dlNetBrandHost;
     await bind.mainSetOption(key: _kGateway, value: main ? 'N' : host);
-    await setServerConfig(
-        null,
-        null,
-        main
-            ? ServerConfig()
-            : ServerConfig(
-                idServer: host,
-                relayServer: host,
-                apiServer: 'https://$host',
-                key: _dlNetKey));
+    // Set the options directly: setServerConfig() signs the user out when the API server
+    // changes, but every DeskLink server reaches the same panel, so the sign-in stays valid.
+    await bind.mainSetOption(key: 'custom-rendezvous-server', value: main ? '' : host);
+    await bind.mainSetOption(key: 'relay-server', value: main ? '' : host);
+    await bind.mainSetOption(key: 'api-server', value: main ? '' : 'https://$host');
+    await bind.mainSetOption(key: 'key', value: main ? '' : _dlNetKey);
     _missed = 0;
     _mainGood = 0;
     dlNetViaGateway.value = !main;
