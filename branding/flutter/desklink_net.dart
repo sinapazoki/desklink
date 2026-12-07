@@ -23,7 +23,8 @@ const _kGateway = 'desklink-gateway'; // backup host in use ('' / 'N' = main ser
 const _kUdpOff = 'disable-udp'; // built-in option: talk to the ID server over TCP
 const _kUdpAuto = 'desklink-udp-auto'; // we turned UDP off ourselves
 const _kRoute = 'desklink-route'; // '' = automatic, or the host chosen by hand
-const _kList = 'desklink-servers'; // last servers.json seen
+const _kList = 'desklink-server-list'; // last servers.json seen
+const _kPersonal = 'desklink-servers'; // the user's own servers (home pages)
 
 final String dlNetGatewayHost = _dlNetBuiltIn.length > 1 ? _dlNetBuiltIn[1][0] : '';
 
@@ -50,7 +51,6 @@ int _netTick = 0;
 int _missed = 0;
 int _mainGood = 0;
 int _notReadySince = 0;
-int _readySince = 0;
 bool _switching = false;
 bool _netVpnLike = false;
 
@@ -123,8 +123,33 @@ String dlNetActiveHost() {
   return h.isEmpty ? dlNetBrandHost : h;
 }
 
+/// Version 18 kept servers.json under the personal-servers key: take those entries out.
+Future<void> _dlNetCleanPersonal() async {
+  try {
+    final raw = bind.mainGetLocalOption(key: _kPersonal);
+    if (raw.isEmpty) return;
+    final list = jsonDecode(raw) as List;
+    final keep = list
+        .where((e) => e is Map && !e.containsKey('fa') && !(dlNetIsOurs('${e['host']}') && '${e['key'] ?? ''}'.isEmpty))
+        .toList();
+    if (keep.length != list.length) {
+      await bind.mainSetLocalOption(key: _kPersonal, value: jsonEncode(keep));
+    }
+  } catch (_) {}
+}
+
+/// Each start begins on the main server, chosen automatically (unless a personal server
+/// is in use); it moves on only if the main server doesn't answer.
+Future<void> _dlNetStartOnMain() async {
+  await _dlNetCleanPersonal();
+  if (!dlNetIsOurs(dlNetActiveHost())) return;
+  if (dlNetRoute().isNotEmpty) await bind.mainSetLocalOption(key: _kRoute, value: '');
+  if (dlNetActiveHost() != dlNetBrandHost) await _useServer(dlNetBrandHost);
+}
+
 void dlNetStart() {
   if (_netTimer != null) return;
+  _dlNetStartOnMain();
   _netTimer = Timer.periodic(const Duration(seconds: 3), (_) => _netLoop());
   _netLoop();
   _dlNetRefreshList();
@@ -167,7 +192,12 @@ Future<void> _netLoop() async {
   // Connected when the ID server says so, or when the server in use answers: on phones
   // the ID server is only used while screen sharing is on, but connecting out still works.
   final p = dlNetPing.value;
-  dlNetStatus.value = (st == 1 || p >= 0) ? 1 : (p == -2 ? 0 : -1);
+  if (isDesktop) {
+    // A computer must be registered with the ID server to be reachable.
+    dlNetStatus.value = st == 1 ? 1 : (p == -1 ? -1 : 0);
+  } else {
+    dlNetStatus.value = (st == 1 || p >= 0) ? 1 : (p == -2 ? 0 : -1);
+  }
   try {
     await _choose(st, conns);
   } catch (e) {
@@ -232,24 +262,35 @@ Future<void> _choose(int st, int conns) async {
 }
 
 /// The server answers but the ID server never confirms the device (a network that only
-/// carries TCP): talk to it over TCP. Only where this device can be reached (desktop).
+/// carries TCP): try TCP. If that doesn't register it within a minute either, go back to
+/// UDP and don't try again in this run. Only where this device can be reached (desktop).
+int _tcpSince = 0;
+bool _udpStartChecked = false;
 Future<void> _udpCheck(int st, int conns) async {
   if (!isDesktop) return;
+  if (!_udpStartChecked) {
+    _udpStartChecked = true;
+    // Every run starts with UDP again; TCP is only a fallback for this run.
+    if (bind.mainGetOptionSync(key: _kUdpAuto) == 'Y') await _restoreUdp();
+    return;
+  }
   final now = DateTime.now().millisecondsSinceEpoch;
-  final answers = (dlNetPing.value) >= 0;
+  final tcpByUs = bind.mainGetOptionSync(key: _kUdpAuto) == 'Y';
   if (st == 1) {
     _notReadySince = 0;
-    _readySince = _readySince == 0 ? now : _readySince;
-    if (bind.mainGetOptionSync(key: _kUdpAuto) == 'Y' &&
-        now - _readySince > 600000 &&
-        conns == 0 &&
-        !_netVpnLike) {
+    _tcpSince = 0;
+    return;
+  }
+  if (tcpByUs) {
+    if (_tcpSince == 0) _tcpSince = now;
+    if (now - _tcpSince >= 60000) {
       await _restoreUdp();
+      _tcpSince = 0;
+      _notReadySince = 0;
     }
     return;
   }
-  _readySince = 0;
-  if (!answers) {
+  if (_netVpnLike || dlNetPing.value < 0) {
     _notReadySince = 0;
     return;
   }
@@ -257,8 +298,9 @@ Future<void> _udpCheck(int st, int conns) async {
   if (now - _notReadySince >= 20000 && bind.mainGetOptionSync(key: _kUdpOff) != 'Y') {
     await bind.mainSetOption(key: _kUdpOff, value: 'Y');
     await bind.mainSetOption(key: _kUdpAuto, value: 'Y');
-    _netVpnLike = true;
+    _netVpnLike = true; // tried once in this run
     _notReadySince = 0;
+    _tcpSince = now;
   }
 }
 
